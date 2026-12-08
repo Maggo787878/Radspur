@@ -99,6 +99,9 @@ func openDB(path string) (*sql.DB, error) {
 	if err := migrate(db); err != nil {
 		return nil, fmt.Errorf("migration: %w", err)
 	}
+	if err := migrateSync(db); err != nil {
+		return nil, fmt.Errorf("migration (Abgleich): %w", err)
+	}
 	return db, nil
 }
 

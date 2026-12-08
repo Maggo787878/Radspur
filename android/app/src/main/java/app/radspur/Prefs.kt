@@ -38,6 +38,30 @@ class Prefs(context: Context) {
         get() = sp.getInt("recalc_version", 0)
         set(v) = sp.edit().putInt("recalc_version", v).apply()
 
+    /** Abgleich: Serverzeit des letzten erfolgreichen Abgleichs (ms). */
+    var lastSync: Long
+        get() = sp.getLong("last_sync", 0)
+        set(v) = sp.edit().putLong("last_sync", v).apply()
+
+    /** Konto, dessen Touren lokal liegen (für Kontowechsel). */
+    var syncOwner: String
+        get() = sp.getString("sync_owner", "") ?: ""
+        set(v) = sp.edit().putString("sync_owner", v).apply()
+
+    /** In der App gelöschte Touren, die noch am Server gelöscht werden müssen. */
+    var pendingDeletes: Set<String>
+        get() = sp.getStringSet("pending_deletes", emptySet())?.toSet() ?: emptySet()
+        set(v) = sp.edit().putStringSet("pending_deletes", v).apply()
+
+    /** Gerätezeit des letzten erfolgreichen Abgleichs und letzter Fehler (Anzeige). */
+    var lastSyncShown: Long
+        get() = sp.getLong("last_sync_shown", 0)
+        set(v) = sp.edit().putLong("last_sync_shown", v).apply()
+
+    var syncError: String
+        get() = sp.getString("sync_error", "") ?: ""
+        set(v) = sp.edit().putString("sync_error", v).apply()
+
     var lastCheckIn: Long
         get() = sp.getLong("last_check_in", 0)
         set(v) = sp.edit().putLong("last_check_in", v).apply()

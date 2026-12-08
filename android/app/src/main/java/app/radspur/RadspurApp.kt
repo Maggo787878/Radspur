@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import app.radspur.data.AppDb
 import app.radspur.find.FindWorker
 import app.radspur.tracking.RecalcWorker
+import app.radspur.sync.SyncWorker
 import org.osmdroid.config.Configuration
 
 class RadspurApp : Application() {
@@ -31,6 +32,8 @@ class RadspurApp : Application() {
         )
         FindWorker.schedule(this)
         RecalcWorker.scheduleIfNeeded(this)
+        SyncWorker.schedulePeriodic(this)
+        SyncWorker.enqueue(this)
     }
 
     companion object {

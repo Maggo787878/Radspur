@@ -26,16 +26,46 @@ import app.radspur.data.Sport
 import app.radspur.data.Tour
 import app.radspur.data.TrackPoint
 import app.radspur.find.UploadWorker
+import app.radspur.sync.SyncWorker
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import app.radspur.tracking.Gpx
 import app.radspur.tracking.formatDuration
 import kotlinx.coroutines.launch
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun ToursScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val ctx = LocalContext.current
+    val prefs = ctx.app.prefs
     val tours by remember { ctx.app.db.tours().finishedTours() }.collectAsStateWithLifecycle(emptyList())
     var filter by rememberSaveable { mutableStateOf<Sport?>(null) }
-    TourListContent(tours, filter, { filter = it }, onOpen, onAdd)
+    // Abgleich beim Öffnen; Zustand für den Aktualisieren-Indikator
+    val work by remember { WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(SyncWorker.NOW) }
+        .collectAsStateWithLifecycle(emptyList())
+    val running = work.any { it.state == WorkInfo.State.RUNNING }
+    var userRefresh by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { if (prefs.configured) SyncWorker.enqueue(ctx) }
+    LaunchedEffect(running) { if (!running) userRefresh = false }
+    PullToRefreshBox(
+        isRefreshing = userRefresh && running,
+        onRefresh = { if (prefs.configured) { userRefresh = true; SyncWorker.enqueue(ctx) } },
+    ) {
+        TourListContent(
+            tours, filter, { filter = it }, onOpen, onAdd,
+            syncInfo = syncInfo(prefs.configured, prefs.lastSyncShown, prefs.syncError, running),
+        )
+    }
+}
+
+/** Kurztext zum Abgleich für die Liste. */
+fun syncInfo(configured: Boolean, last: Long, error: String, running: Boolean): String? = when {
+    !configured -> null
+    running -> "Gleiche mit Server ab …"
+    error.isNotEmpty() -> "Abgleich fehlgeschlagen: $error"
+    last > 0 -> "Abgeglichen ${dateTime(last).substringAfter(' ')} · zum Aktualisieren nach unten ziehen"
+    else -> null
 }
 
 /** Filterchips „Alle / Rad / Laufen“. */
@@ -54,13 +84,26 @@ fun SportFilter(filter: Sport?, onFilter: (Sport?) -> Unit, modifier: Modifier =
 }
 
 @Composable
-fun TourListContent(tours: List<Tour>, filter: Sport?, onFilter: (Sport?) -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
+fun TourListContent(
+    tours: List<Tour>, filter: Sport?, onFilter: (Sport?) -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit,
+    syncInfo: String? = null,
+) {
     val shown = if (filter == null) tours else tours.filter { it.sport == filter }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             SportFilter(filter, onFilter, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            syncInfo?.let {
+                Text(
+                    it, Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (shown.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Aufzeichnungen.") }
+                // scrollbar, damit Herunterziehen auch bei leerer Liste funktioniert
+                Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+                    Text("Noch keine Aufzeichnungen.", Modifier.padding(top = 120.dp))
+                }
             } else {
                 LazyColumn(
                     // unten Platz für den Knopf „Tour nachtragen“
@@ -136,9 +179,18 @@ fun TourDetailScreen(id: Long, onDeleted: () -> Unit) {
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("Aufzeichnung löschen?") },
-        text = { Text("Sie wird nur auf dem Handy gelöscht, nicht am Server.") },
+        text = { Text("Die Tour wird auf dem Handy und am Server gelöscht – auch in der Weboberfläche und auf anderen Handys.") },
         confirmButton = {
-            TextButton({ confirmDelete = false; scope.launch { dao.delete(t); onDeleted() } }) { Text("Löschen") }
+            TextButton({
+                confirmDelete = false
+                scope.launch {
+                    dao.delete(t)
+                    // am Server löschen – beim nächsten Abgleich, auch wenn gerade kein Netz da ist
+                    val prefs = ctx.app.prefs
+                    if (prefs.configured) { prefs.pendingDeletes = prefs.pendingDeletes + t.clientId; SyncWorker.enqueue(ctx) }
+                    onDeleted()
+                }
+            }) { Text("Löschen") }
         },
         dismissButton = { TextButton({ confirmDelete = false }) { Text("Abbrechen") } },
     )

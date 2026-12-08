@@ -3,7 +3,7 @@ name: Android-App
 on:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "server/**", ".github/workflows/android.yml"]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -23,6 +23,16 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      # Unit-, Screenshot- und Abgleich-Tests (gegen den echten Server)
+      - name: Tests
+        run: |
+          (cd ../server && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/radspur-server" .)
+          RADSPUR_SERVER_BIN="$RUNNER_TEMP/radspur-server" ./gradlew --no-daemon testDebugUnitTest verifyPaparazziDebug
 
       - name: Signatur-Keystore aus Secret
         env:

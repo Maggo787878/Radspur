@@ -19,8 +19,26 @@ data class LocationReport(
     val battery: Int?, val charging: Boolean?, val source: String,
 )
 
-/** Minimal client for the Radspur server (HttpURLConnection + org.json, no extra deps). */
-class Api(private val prefs: Prefs) {
+/** Tour-Metadaten vom Server (Abgleich, ohne Punkte). */
+data class RemoteTour(
+    val clientId: String, val name: String, val type: String, val source: String,
+    val startTs: Long, val endTs: Long, val distanceM: Double, val movingS: Long,
+    val maxSpeed: Double, val elevGain: Double, val edited: Boolean, val updated: Long, val pointCount: Int,
+)
+
+data class SyncPage(val now: Long, val tours: List<RemoteTour>, val next: String, val deleted: List<String>)
+
+/** HTTP-Fehler mit Statuscode (z. B. 401 → abgemeldet). */
+class HttpException(val code: Int, message: String) : IOException(message)
+
+/**
+ * Client für den Radspur-Server (HttpURLConnection + org.json, ohne Zusatzbibliotheken).
+ * Adresse und Token kommen über Funktionen, damit der Client auch in JVM-Tests läuft.
+ */
+class Api(private val baseUrl: () -> String, private val token: () -> String) {
+
+    constructor(prefs: Prefs) : this({ if (prefs.configured) prefs.serverUrl else "" }, { prefs.deviceToken })
+
 
     companion object {
         /**
@@ -51,24 +69,29 @@ class Api(private val prefs: Prefs) {
     }
 
 
-    private suspend fun post(path: String, body: String): String = withContext(Dispatchers.IO) {
-        if (!prefs.configured) throw IOException("Server nicht konfiguriert")
-        val conn = URL(prefs.serverUrl + path).openConnection() as HttpURLConnection
+    private suspend fun request(method: String, path: String, body: String? = null): String = withContext(Dispatchers.IO) {
+        val base = baseUrl()
+        if (base.isEmpty()) throw IOException("Server nicht konfiguriert")
+        val conn = URL(base + path).openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "POST"
+            conn.requestMethod = method
             conn.connectTimeout = 15_000
-            conn.readTimeout = 30_000
-            conn.doOutput = true
-            conn.setRequestProperty("Authorization", "Bearer " + prefs.deviceToken)
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(body.toByteArray()) }
+            conn.readTimeout = 60_000
+            conn.setRequestProperty("Authorization", "Bearer " + token())
+            if (body != null) {
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray()) }
+            }
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw IOException(
+                val msg = conn.errorStream?.bufferedReader()?.use { it.readText() }?.trim().orEmpty()
+                throw HttpException(
+                    code,
                     when (code) {
                         401 -> "Nicht angemeldet oder Konto gesperrt – bitte in den Einstellungen neu anmelden"
                         409 -> "Tour-ID gehört einem anderen Benutzer"
-                        else -> "HTTP $code"
+                        else -> msg.ifEmpty { "HTTP $code" }
                     }
                 )
             }
@@ -76,6 +99,43 @@ class Api(private val prefs: Prefs) {
         } finally {
             conn.disconnect()
         }
+    }
+
+    private suspend fun post(path: String, body: String) = request("POST", path, body)
+
+    /** Abgleich: geänderte Touren seit [since] (ms), seitenweise über [cursor]. */
+    suspend fun syncPage(since: Long, cursor: String): SyncPage {
+        val o = JSONObject(request("GET", "/api/device/sync?since=$since&cursor=" + java.net.URLEncoder.encode(cursor, "UTF-8")))
+        val arr = o.getJSONArray("tours")
+        val tours = (0 until arr.length()).map {
+            val t = arr.getJSONObject(it)
+            RemoteTour(
+                t.getString("clientId"), t.getString("name"), t.getString("type"), t.optString("source", "app"),
+                t.getLong("startTs"), t.getLong("endTs"), t.getDouble("distanceM"), t.getLong("movingS"),
+                t.getDouble("maxSpeed"), t.getDouble("elevGain"), t.optBoolean("edited"), t.getLong("updated"), t.optInt("pointCount"),
+            )
+        }
+        val del = o.optJSONArray("deleted") ?: JSONArray()
+        return SyncPage(o.getLong("now"), tours, o.optString("next", ""), (0 until del.length()).map { del.getString(it) })
+    }
+
+    /** Streckenpunkte einer Tour (tourId wird beim Speichern gesetzt). */
+    suspend fun tourPoints(clientId: String): List<TrackPoint> {
+        val arr = JSONArray(request("GET", "/api/device/tours/" + java.net.URLEncoder.encode(clientId, "UTF-8") + "/points"))
+        return (0 until arr.length()).map {
+            val p = arr.getJSONObject(it)
+            TrackPoint(
+                tourId = 0, ts = p.getLong("ts"), lat = p.getDouble("lat"), lon = p.getDouble("lon"),
+                alt = if (p.has("alt")) p.getDouble("alt") else null,
+                speed = if (p.has("speed")) p.getDouble("speed").toFloat() else null,
+                acc = if (p.has("acc")) p.getDouble("acc").toFloat() else null,
+            )
+        }
+    }
+
+    /** Tour am Server löschen (idempotent). */
+    suspend fun deleteTour(clientId: String) {
+        request("DELETE", "/api/device/tours/" + java.net.URLEncoder.encode(clientId, "UTF-8"))
     }
 
     /** Sends positions and returns the commands waiting on the server. */

@@ -82,6 +82,22 @@ interface TourDao {
     @Query("SELECT COUNT(*) FROM tours WHERE clientId = :clientId")
     suspend fun countByClientId(clientId: String): Int
 
+    /** Gleiche GPX-Datei, im Web importiert, hat die Kennung „<id>-<Benutzer-ID>“. */
+    @Query("SELECT COUNT(*) FROM tours WHERE clientId = :clientId OR clientId LIKE :clientId || '-%'")
+    suspend fun countGpxTwins(clientId: String): Int
+
+    @Query("SELECT * FROM tours WHERE clientId = :clientId LIMIT 1")
+    suspend fun byClientId(clientId: String): Tour?
+
+    @Query("SELECT COUNT(*) FROM points WHERE tourId = :tourId")
+    suspend fun pointCount(tourId: Long): Int
+
+    @Query("DELETE FROM tours WHERE clientId = :clientId")
+    suspend fun deleteByClientId(clientId: String)
+
+    @Query("DELETE FROM tours WHERE uploaded = 1 AND endTs > 0")
+    suspend fun deleteUploadedFinished()
+
     @Query("SELECT * FROM tours WHERE endTs = 0 LIMIT 1")
     suspend fun activeTour(): Tour?
 

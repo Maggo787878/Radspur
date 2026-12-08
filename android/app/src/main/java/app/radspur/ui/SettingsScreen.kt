@@ -102,6 +102,7 @@ fun SettingsScreen() {
                             prefs.lastError = ""
                             password = ""; loggedIn = true
                             FindWorker.schedule(ctx); FindWorker.runNow(ctx)
+                            app.radspur.sync.SyncWorker.enqueue(ctx)
                             if (prefs.autoUpload) UploadWorker.enqueue(ctx)
                         } catch (e: Exception) {
                             loginError = "Anmeldung fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName)

@@ -130,7 +130,7 @@ fun AddTourScreen(onSaved: (Long) -> Unit) {
                 try {
                     // Neu einlesen mit gewählter Sportart (Plausibilitätsgrenzen) und Name
                     val r = readGpx(uri, gpxSport, gpxName)
-                    if (dao.countByClientId(r.tour.clientId) > 0) gpxMsg = "Diese Datei ist bereits vorhanden."
+                    if (dao.countGpxTwins(r.tour.clientId) > 0) gpxMsg = "Diese Datei ist bereits vorhanden."
                     else afterSave(dao.insertWithPoints(r.tour, r.points))
                 } catch (e: Exception) { gpxMsg = e.message ?: "Fehler beim Speichern" }
                 busy = false

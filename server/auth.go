@@ -690,7 +690,8 @@ func (s *server) adminDeleteUser(w http.ResponseWriter, r *http.Request) {
 		`DELETE FROM locations WHERE user_id=?`, `DELETE FROM commands WHERE user_id=?`,
 		`DELETE FROM tours WHERE user_id=?`, `DELETE FROM routes WHERE user_id=?`, `DELETE FROM sessions WHERE user_id=?`,
 		`DELETE FROM devices WHERE user_id=?`, `DELETE FROM invites WHERE target_user=?`,
-		`UPDATE invites SET created_by=NULL WHERE created_by=?`, `DELETE FROM users WHERE id=?`,
+		`UPDATE invites SET created_by=NULL WHERE created_by=?`, `DELETE FROM deleted_tours WHERE user_id=?`,
+		`DELETE FROM users WHERE id=?`,
 	} {
 		if _, err := tx.Exec(q, id); err != nil {
 			httpErr(w, err, 500)

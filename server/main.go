@@ -162,6 +162,9 @@ func (s *server) routes() http.Handler {
 	mux.Handle("POST /api/device/locations", s.device(s.postLocations))
 	mux.Handle("POST /api/device/commands/{id}/ack", s.device(s.ackCommand))
 	mux.Handle("POST /api/device/tours", s.device(s.postTour))
+	mux.Handle("GET /api/device/sync", s.device(s.deviceSync))
+	mux.Handle("GET /api/device/tours/{clientId}/points", s.device(s.devicePoints))
+	mux.Handle("DELETE /api/device/tours/{clientId}", s.device(s.deviceDeleteTour))
 
 	// Anmeldung, Einladung
 	mux.HandleFunc("GET /login", page("login.html"))
@@ -354,4 +357,5 @@ func (s *server) cleanup() {
 	_, _ = s.db.Exec(`DELETE FROM commands WHERE created < ?`, now-7*24*3600_000)
 	_, _ = s.db.Exec(`DELETE FROM sessions WHERE expires < ?`, now)
 	_, _ = s.db.Exec(`DELETE FROM invites WHERE expires < ?`, now-30*24*3600_000)
+	_, _ = s.db.Exec(`DELETE FROM deleted_tours WHERE deleted_at < ?`, now-365*24*3600_000) // App gleicht nach 300 Tagen voll ab
 }

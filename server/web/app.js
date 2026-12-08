@@ -137,7 +137,7 @@ async function showTour(id) {
   document.getElementById('tour-sport').onchange = e => patch(t.name, e.target.value);
   document.getElementById('ren-tour').onclick = () => { const n = prompt('Neuer Name:', t.name); if (n && n.trim()) patch(n.trim(), t.type); };
   document.getElementById('del-tour').onclick = async () => {
-    if (!confirm('Tour wirklich löschen?')) return;
+    if (!confirm('Tour wirklich löschen? Sie wird auch auf den Handys entfernt (beim nächsten Abgleich).')) return;
     await api('/api/web/tours/' + t.id, { method: 'DELETE' });
     if (tourLine) tourLine.remove();
     document.getElementById('tour-detail').textContent = 'Tour auswählen.';

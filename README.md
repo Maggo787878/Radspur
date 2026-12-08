@@ -34,7 +34,10 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 - **GPS-Filterung** gegen Zickzack und Ausreißer: ungenaue Punkte und Sprünge (z. B. WLAN-/Mobilfunk-
   Ersatzpositionen) werden verworfen, Strecke zählt erst ab deutlicher Bewegung, Höchstgeschwindigkeit als
   Median der Doppler-Messung – in simulierten Fahrten mit starkem Rauschen unter 3 % Distanzfehler
-- **Touren**: Liste mit Filter, Detail mit Karte, GPX teilen; automatischer Upload zum Server
+- **Touren**: Liste mit Filter, Detail mit Karte, GPX teilen
+- **Abgleich in beide Richtungen** mit dem Server: neue Touren gehen hoch, im Web nachgetragene oder
+  bearbeitete Touren kommen aufs Handy, Löschen wirkt überall (Handy, Web, weitere Handys desselben Kontos);
+  automatisch beim Start, alle 6 Stunden und beim Herunterziehen der Tourenliste
 - **Touren nachtragen** – von Hand (Standard) oder per GPX-Datei, Sportarten Rad, Laufen und **Zwift**
 - **Statistik**: Woche, Monat, Jahr, gesamt, Diagramm 12 Wochen/Monate, Durchschnitte, Rekorde,
   **Excel-Export**
@@ -260,8 +263,12 @@ Secrets lassen sich nicht mehr auslesen.
   „Position anfordern“ wirken daher erst beim nächsten Check-in.
 - Pro Benutzer wird ein Handy geortet; bei mehreren Handys zeigt die Weboberfläche die zuletzt gemeldete
   Position, und Befehle gehen an das Handy, das sich als nächstes meldet.
-- Die Statistik in der **App** rechnet mit den Touren auf dem Handy; im **Web** nachgetragene oder bearbeitete
-  Touren erscheinen nur in der Statistik der Weboberfläche (in der App nachgetragene auch dort).
+- Der Abgleich braucht Netz; offline Gelöschtes oder Aufgezeichnetes wird beim nächsten Abgleich
+  übertragen. Bearbeitungen im Web haben Vorrang vor dem Stand am Handy.
+- Gelöschte Touren merkt sich der Server 365 Tage. Ein Handy, das länger nicht abgeglichen hat, macht
+  einen vollständigen Abgleich; dabei werden Touren, die am Server fehlen, wieder hochgeladen statt gelöscht.
+- Meldet man sich in der App mit einem anderen Konto an, werden die hochgeladenen Touren des alten Kontos
+  vom Handy entfernt (sie bleiben am Server) und die des neuen Kontos geladen.
 - Zwift-Touren werden nur nachgetragen (von Hand oder als GPX, z. B. über Strava exportiert), nicht live
   aufgezeichnet; sie zählen in der Statistik als eigene Sportart.
 - Die App lädt Kartenkacheln online; ohne Mobilnetz bleibt die Karte unterwegs grau (die Aufzeichnung
@@ -297,6 +304,13 @@ Referenzbilder in `android/app/src/test/snapshots/`):
 cd android && ./gradlew verifyPaparazziDebug
 ```
 
+Abgleich Ende-zu-Ende – echte App-Logik gegen den echten Server (zwei Handys, Weboberfläche,
+Löschen in beide Richtungen); ohne `RADSPUR_SERVER_BIN` wird der Test übersprungen:
+
+```bash
+(cd server && go build -o /tmp/radspur-server .) && cd android && RADSPUR_SERVER_BIN=/tmp/radspur-server ./gradlew testDebugUnitTest
+```
+
 Nach gewollten Änderungen an der Oberfläche die Referenzbilder neu erzeugen:
 
 ```bash
@@ -312,7 +326,10 @@ cd android && ./gradlew recordPaparazziDebug
 | POST | `/api/device/login` | `{username, password, device}` → `{token}` |
 | POST | `/api/device/locations` | Positionen melden; Antwort enthält offene Befehle |
 | POST | `/api/device/commands/{id}/ack` | Befehl bestätigen |
-| POST | `/api/device/tours` | Tour hochladen (Upsert per `clientId`, `type`: `bike` \| `run`) |
+| POST | `/api/device/tours` | Tour hochladen (Upsert per `clientId`, `type`: `bike` \| `run` \| `zwift`) |
+| GET | `/api/device/sync?since=&cursor=` | geänderte Touren seit `since` (ohne Punkte, seitenweise) und gelöschte `clientId`s |
+| GET | `/api/device/tours/{clientId}/points` | Streckenpunkte einer Tour |
+| DELETE | `/api/device/tours/{clientId}` | Tour löschen (auch in der Weboberfläche) |
 
 **Weboberfläche** (Session-Cookie; ändernde Anfragen mit Header `X-Radspur: 1`): `/api/web/status`,
 `/locations`, `/commands`, `/tours` (inkl. `/tours/manual`, `/tours/import-gpx`, `PATCH /tours/{id}`),
