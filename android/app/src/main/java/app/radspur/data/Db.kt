@@ -7,9 +7,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Sportart einer Tour. Der Wert wird so in DB und Server-API gespeichert. */
-enum class Sport(val id: String, val label: String) {
+enum class Sport(val id: String, val label: String, val recordable: Boolean = true) {
     BIKE("bike", "Rad"),
-    RUN("run", "Laufen");
+    RUN("run", "Laufen"),
+    /** Indoor auf der Rolle – nur nachtragen, nicht live aufzeichnen (kein GPS). */
+    ZWIFT("zwift", "Zwift", recordable = false);
 
     companion object {
         fun of(id: String?) = entries.firstOrNull { it.id == id } ?: BIKE
@@ -30,8 +32,16 @@ data class Tour(
     val elevGain: Double = 0.0,
     val uploaded: Boolean = false,
     @ColumnInfo(defaultValue = "bike") val type: String = Sport.BIKE.id,
+    /** Herkunft: app (aufgezeichnet), gpx (importiert), manual (von Hand). */
+    @ColumnInfo(defaultValue = "app") val source: String = SOURCE_APP,
 ) {
     val sport get() = Sport.of(type)
+
+    companion object {
+        const val SOURCE_APP = "app"
+        const val SOURCE_GPX = "gpx"
+        const val SOURCE_MANUAL = "manual"
+    }
 }
 
 @Entity(
@@ -69,6 +79,9 @@ interface TourDao {
     @Query("SELECT * FROM tours WHERE id = :id")
     suspend fun tour(id: Long): Tour?
 
+    @Query("SELECT COUNT(*) FROM tours WHERE clientId = :clientId")
+    suspend fun countByClientId(clientId: String): Int
+
     @Query("SELECT * FROM tours WHERE endTs = 0 LIMIT 1")
     suspend fun activeTour(): Tour?
 
@@ -84,13 +97,20 @@ interface TourDao {
     @Insert suspend fun insertPoints(points: List<TrackPoint>)
 
     @Transaction
+    suspend fun insertWithPoints(t: Tour, points: List<TrackPoint>): Long {
+        val id = insert(t)
+        insertPoints(points.map { it.copy(id = 0, tourId = id) })
+        return id
+    }
+
+    @Transaction
     suspend fun replacePoints(tourId: Long, points: List<TrackPoint>) {
         deletePoints(tourId)
         insertPoints(points.map { it.copy(id = 0, tourId = tourId) })
     }
 }
 
-@Database(entities = [Tour::class, TrackPoint::class], version = 2, exportSchema = false)
+@Database(entities = [Tour::class, TrackPoint::class], version = 3, exportSchema = false)
 abstract class AppDb : RoomDatabase() {
     abstract fun tours(): TourDao
 
@@ -101,8 +121,14 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tours ADD COLUMN source TEXT NOT NULL DEFAULT 'app'")
+            }
+        }
+
         fun create(ctx: Context) = Room.databaseBuilder(ctx, AppDb::class.java, "radspur.db")
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .build()
     }
 }

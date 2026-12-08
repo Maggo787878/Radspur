@@ -54,10 +54,14 @@ class TourCalculator(
     private var rejectedInRow = 0
     private var refAlt: Double? = null
     private val speeds = ArrayDeque<Double>()
+    private val recent = ArrayDeque<Double>()            // Geschwindigkeit aus Positionen (Sprungprüfung ohne Doppler)
+    private val window = ArrayDeque<Pair<Long, Double>>() // Zeit → kumulierte Strecke (Max ohne Doppler)
+    private var cum = 0.0
+    private var hasDoppler = false
 
     /** Liefert true, wenn der Punkt als Streckenpunkt gespeichert werden soll. */
     fun add(f: Fix): Boolean {
-        val acc = f.acc ?: return false
+        val acc = f.acc ?: DEFAULT_ACCURACY_M // GPX-Dateien enthalten keine Genauigkeit
         if (acc > MAX_ACCURACY_M) return false
         val prev = last
         if (prev == null) {
@@ -70,8 +74,12 @@ class TourCalculator(
         val d = haversine(prev.lat, prev.lon, f.lat, f.lon)
         val implied = d / dt
         val doppler = f.speed?.toDouble()
-        val jump = implied > maxPlausibleSpeed ||
+        var jump = implied > maxPlausibleSpeed ||
             (doppler != null && d > JUMP_MIN_M && implied > doppler * 2 + 4)
+        // Ohne Doppler (GPX): mit der zuletzt aus Positionen gemessenen Geschwindigkeit vergleichen
+        if (!jump && doppler == null && recent.size >= 3 && d > JUMP_MIN_M) {
+            jump = implied > recent.sorted()[recent.size / 2] * 2 + 4
+        }
         if (jump) {
             if (++rejectedInRow < JUMP_RESET_AFTER) return false
             // Mehrere „Sprünge“ in Folge: der neue Ort ist echt (z. B. nach Tunnel). Neu ansetzen.
@@ -79,12 +87,26 @@ class TourCalculator(
             return true
         }
         rejectedInRow = 0
+        recent.addLast(implied)
+        if (recent.size > SPEED_WINDOW) recent.removeFirst()
 
         // Zeit in Bewegung
         val speedNow = doppler ?: implied
         if (speedNow >= MIN_MOVING_SPEED && dt <= MAX_GAP_S) movingS += dt.roundToLong().coerceAtLeast(1)
 
-        // Höchstgeschwindigkeit: Median der letzten Doppler-Werte
+        // Höchstgeschwindigkeit: Median der letzten Doppler-Werte; ohne Doppler (GPX) über ≥ 10 s gemittelt
+        if (doppler == null && !hasDoppler) {
+            cum += d
+            window.addLast(f.time to cum)
+            while (window.size > 1 && f.time - window.elementAt(1).first >= 10_000) window.removeFirst()
+            val (t0, c0) = window.first()
+            val span = (f.time - t0) / 1000.0
+            if (span >= 10) {
+                val v = (cum - c0) / span
+                if (v <= maxPlausibleSpeed) maxSpeed = max(maxSpeed, v)
+            }
+        }
+        if (doppler != null) hasDoppler = true
         if (doppler != null && (f.speedAcc == null || f.speedAcc <= MAX_SPEED_ACC)) {
             speeds.addLast(doppler)
             if (speeds.size > SPEED_WINDOW) speeds.removeFirst()
@@ -121,22 +143,24 @@ class TourCalculator(
         anchor = f
         last = f
         rejectedInRow = 0
-        speeds.clear()
+        speeds.clear(); recent.clear(); window.clear()
         if (!keepStats) { distanceM = 0.0; movingS = 0; maxSpeed = 0.0; elevGain = 0.0 }
         f.alt?.let { refAlt = it }
     }
 
     /** Nach einer Pause beginnt ein neuer Abschnitt ohne Distanzsprung. */
     fun resetSegment() {
-        anchor = null; last = null; rejectedInRow = 0; speeds.clear()
+        anchor = null; last = null; rejectedInRow = 0; speeds.clear(); recent.clear(); window.clear()
     }
 
     companion object {
         const val MAX_ACCURACY_M = 20f
+        const val DEFAULT_ACCURACY_M = 5f      // für Punkte ohne Angabe (GPX), wie am Server
         const val MIN_MOVING_SPEED = 0.8       // m/s ≈ 3 km/h
         const val MAX_GAP_S = 15.0
         const val MAX_SPEED_BIKE = 25.0        // m/s = 90 km/h
         const val MAX_SPEED_RUN = 8.5          // m/s ≈ 30 km/h
+        const val MAX_SPEED_ZWIFT = 30.0       // m/s = 108 km/h (virtuelle Abfahrten)
         const val JUMP_MIN_M = 15.0            // kleinere Abweichungen sind normales Rauschen
         const val JUMP_RESET_AFTER = 5
         // Versuchsreihe mit 20 simulierten Fahrten (TourCalculatorTest): Fehler +0,9…+1,7 %
@@ -147,6 +171,10 @@ class TourCalculator(
         const val ELEV_HYSTERESIS_M = 5.0
 
         fun forSport(sport: app.radspur.data.Sport, d: Double = 0.0, m: Long = 0, max: Double = 0.0, e: Double = 0.0) =
-            TourCalculator(d, m, max, e, if (sport == app.radspur.data.Sport.RUN) MAX_SPEED_RUN else MAX_SPEED_BIKE)
+            TourCalculator(d, m, max, e, when (sport) {
+                app.radspur.data.Sport.RUN -> MAX_SPEED_RUN
+                app.radspur.data.Sport.ZWIFT -> MAX_SPEED_ZWIFT
+                app.radspur.data.Sport.BIKE -> MAX_SPEED_BIKE
+            })
     }
 }

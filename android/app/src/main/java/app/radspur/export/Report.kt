@@ -24,14 +24,15 @@ object Report {
         Num(t.distanceM / 1000, Fmt.DEC2),
         Num((t.distanceBySport[Sport.BIKE] ?: 0.0) / 1000, Fmt.DEC2),
         Num((t.distanceBySport[Sport.RUN] ?: 0.0) / 1000, Fmt.DEC2),
+        Num((t.distanceBySport[Sport.ZWIFT] ?: 0.0) / 1000, Fmt.DEC2),
         durationCell(t.movingS),
         Num(t.elevGain, Fmt.INT),
     )
 
-    private val TOTALS_HEADER = arrayOf("Touren", "km gesamt", "km Rad", "km Laufen", "Zeit in Bewegung", "Höhenmeter")
+    private val TOTALS_HEADER = arrayOf("Touren", "km gesamt", "km Rad", "km Laufen", "km Zwift", "Zeit in Bewegung", "Höhenmeter")
 
     private fun periodSheet(name: String, first: String, periods: List<Period>) = Sheet(
-        name, listOf(16.0, 12.0, 8.0, 11.0, 10.0, 11.0, 17.0, 11.0)
+        name, listOf(16.0, 12.0, 8.0, 11.0, 10.0, 11.0, 10.0, 17.0, 11.0)
     ).apply {
         header(first, "Beginn", *TOTALS_HEADER)
         periods.forEach { p -> row(Txt(p.label), dateCell(p.start), *totalsCells(p.totals)) }
@@ -39,7 +40,7 @@ object Report {
 
     fun build(tours: List<Tour>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<Sheet> {
         val st = Stats(zone)
-        val overview = Sheet("Übersicht", listOf(16.0, 8.0, 11.0, 10.0, 11.0, 17.0, 11.0, 10.0)).apply {
+        val overview = Sheet("Übersicht", listOf(16.0, 8.0, 11.0, 10.0, 11.0, 10.0, 17.0, 11.0, 10.0)).apply {
             header("Zeitraum", *TOTALS_HEADER, "Ø km/h")
             fun line(label: String, t: Totals) = row(Txt(label), *totalsCells(t), Num(t.avgSpeed * 3.6, Fmt.DEC1))
             line("Diese Woche", st.current(tours, PeriodUnit.WEEK, today))

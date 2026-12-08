@@ -231,7 +231,16 @@ type tour struct {
 }
 
 // Sportarten, wie sie die App sendet.
-var sports = map[string]bool{"bike": true, "run": true}
+var sports = map[string]bool{"bike": true, "run": true, "zwift": true}
+
+// Herkunft einer Tour: App-Aufzeichnung, GPX-Import, von Hand eingetragen.
+var sources = map[string]bool{"app": true, "gpx": true, "manual": true}
+
+// gpxBaseID: GPX-Importe im Web hängen die Benutzer-ID an die client_id an
+// („gpx-<hash>-<uid>“); die App sendet „gpx-<hash>“. Beide meinen dieselbe Datei.
+func gpxBaseID(cid string, uid int64) string {
+	return strings.TrimSuffix(cid, fmt.Sprintf("-%d", uid))
+}
 
 func (s *server) postTour(w http.ResponseWriter, r *http.Request) {
 	uid := currentUser(r).ID
@@ -240,12 +249,30 @@ func (s *server) postTour(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err, http.StatusBadRequest)
 		return
 	}
-	if t.ClientID == "" || len(t.Points) == 0 {
-		httpErr(w, errors.New("clientId und points erforderlich"), http.StatusBadRequest)
-		return
+	if !sources[t.Source] {
+		t.Source = "app" // ältere App-Versionen senden keine Herkunft
 	}
 	if !sports[t.Type] {
 		t.Type = "bike" // ältere App-Versionen senden keinen Typ
+	}
+	if t.ClientID == "" || (len(t.Points) == 0 && t.Source != "manual") {
+		httpErr(w, errors.New("clientId und points erforderlich"), http.StatusBadRequest)
+		return
+	}
+	if t.Source == "manual" {
+		if msg := validValues(t.DistanceM, t.MovingS, t.ElevGain); msg != "" {
+			http.Error(w, msg, http.StatusBadRequest)
+			return
+		}
+	}
+	if t.Source == "gpx" {
+		// Dieselbe Datei wurde schon im Web importiert → nichts doppelt anlegen.
+		var n int
+		_ = s.db.QueryRow(`SELECT COUNT(*) FROM tours WHERE user_id=? AND client_id=?`, uid, fmt.Sprintf("%s-%d", t.ClientID, uid)).Scan(&n)
+		if n > 0 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 	}
 	if t.Name == "" {
 		t.Name = time.UnixMilli(t.StartTS).Format("02.01.2006 15:04")
@@ -256,15 +283,18 @@ func (s *server) postTour(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pts, _ := json.Marshal(t.Points)
+	if t.Points == nil {
+		pts = []byte("[]")
+	}
 	// Upsert nur auf eigene Touren: gehört die client_id einem anderen
 	// Benutzer, greift das WHERE nicht und es wird nichts geändert.
-	res, err := s.db.Exec(`INSERT INTO tours(user_id,client_id,name,start_ts,end_ts,distance_m,moving_s,max_speed,elev_gain,points,type)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)
+	res, err := s.db.Exec(`INSERT INTO tours(user_id,client_id,name,start_ts,end_ts,distance_m,moving_s,max_speed,elev_gain,points,type,source)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(client_id) DO UPDATE SET name=excluded.name,start_ts=excluded.start_ts,end_ts=excluded.end_ts,
 		distance_m=excluded.distance_m,moving_s=excluded.moving_s,max_speed=excluded.max_speed,elev_gain=excluded.elev_gain,
-		points=excluded.points,type=excluded.type
+		points=excluded.points,type=excluded.type,source=excluded.source
 		WHERE tours.user_id=excluded.user_id`,
-		uid, t.ClientID, t.Name, t.StartTS, t.EndTS, t.DistanceM, t.MovingS, t.MaxSpeed, t.ElevGain, string(pts), t.Type)
+		uid, t.ClientID, t.Name, t.StartTS, t.EndTS, t.DistanceM, t.MovingS, t.MaxSpeed, t.ElevGain, string(pts), t.Type, t.Source)
 	if err != nil {
 		httpErr(w, err, 500)
 		return

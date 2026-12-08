@@ -1,12 +1,14 @@
 package app.radspur.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Delete
@@ -29,17 +31,18 @@ import app.radspur.tracking.formatDuration
 import kotlinx.coroutines.launch
 
 @Composable
-fun ToursScreen(onOpen: (Long) -> Unit) {
+fun ToursScreen(onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val ctx = LocalContext.current
     val tours by remember { ctx.app.db.tours().finishedTours() }.collectAsStateWithLifecycle(emptyList())
     var filter by rememberSaveable { mutableStateOf<Sport?>(null) }
-    TourListContent(tours, filter, { filter = it }, onOpen)
+    TourListContent(tours, filter, { filter = it }, onOpen, onAdd)
 }
 
 /** Filterchips „Alle / Rad / Laufen“. */
 @Composable
 fun SportFilter(filter: Sport?, onFilter: (Sport?) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Seitlich verschiebbar statt zusammengequetscht, wenn der Platz nicht reicht
+    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(filter == null, { onFilter(null) }, label = { Text("Alle") })
         Sport.entries.forEach { sp ->
             FilterChip(
@@ -51,21 +54,34 @@ fun SportFilter(filter: Sport?, onFilter: (Sport?) -> Unit, modifier: Modifier =
 }
 
 @Composable
-fun TourListContent(tours: List<Tour>, filter: Sport?, onFilter: (Sport?) -> Unit, onOpen: (Long) -> Unit) {
+fun TourListContent(tours: List<Tour>, filter: Sport?, onFilter: (Sport?) -> Unit, onOpen: (Long) -> Unit, onAdd: () -> Unit) {
     val shown = if (filter == null) tours else tours.filter { it.sport == filter }
-    Column(Modifier.fillMaxSize()) {
-        SportFilter(filter, onFilter, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-        if (shown.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Aufzeichnungen.") }
-            return
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            SportFilter(filter, onFilter, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            if (shown.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Noch keine Aufzeichnungen.") }
+            } else {
+                LazyColumn(
+                    // unten Platz für den Knopf „Tour nachtragen“
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(shown, key = { it.id }) { t -> TourCard(t) { onOpen(t.id) } }
+                }
+            }
         }
-        LazyColumn(
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(shown, key = { it.id }) { t -> TourCard(t) { onOpen(t.id) } }
-        }
+        ExtendedFloatingActionButton(
+            onClick = onAdd, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            icon = { Icon(Icons.Filled.Add, null) }, text = { Text("Tour nachtragen") },
+        )
     }
+}
+
+private fun sourceLabel(t: Tour) = when (t.source) {
+    Tour.SOURCE_MANUAL -> " · manuell"
+    Tour.SOURCE_GPX -> " · GPX"
+    else -> ""
 }
 
 @Composable
@@ -79,7 +95,7 @@ private fun TourCard(t: Tour, onClick: () -> Unit) {
                 Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${km(t.distanceM)} · ${hours(t.movingS)} · " +
-                        (if (run) avgPace(t.distanceM, t.movingS) else "Ø " + avgKmh(t.distanceM, t.movingS)),
+                        (if (run) avgPace(t.distanceM, t.movingS) else "Ø " + avgKmh(t.distanceM, t.movingS)) + sourceLabel(t),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -140,11 +156,18 @@ fun TourDetailContent(
 ) {
     val t = tour
     val run = t.sport == Sport.RUN
+    val hasTrack = pointCount > 1
     Column(Modifier.fillMaxSize()) {
-        map(Modifier.weight(1f).fillMaxWidth())
+        if (hasTrack) map(Modifier.weight(1f).fillMaxWidth())
+        else Box(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                if (t.source == Tour.SOURCE_MANUAL) "Von Hand eingetragen – ohne Streckenverlauf." else "Kein Streckenverlauf vorhanden.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         // Höchstens die halbe Höhe, damit die Karte sichtbar bleibt; bei Bedarf scrollen.
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp),
+            (if (hasTrack) Modifier.weight(1f, fill = false) else Modifier).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -167,13 +190,13 @@ fun TourDetailContent(
                     "Distanz" to km(t.distanceM),
                     "Zeit" to formatDuration(t.movingS),
                     (if (run) "Ø Tempo" else "Ø") to (if (run) avgPace(t.distanceM, t.movingS) else avgKmh(t.distanceM, t.movingS)),
-                    (if (run) "Top-Tempo" else "max") to (if (run) pace(t.maxSpeed) else kmh(t.maxSpeed)),
+                    (if (run) "Top-Tempo" else "max") to (if (t.maxSpeed <= 0) "–" else if (run) pace(t.maxSpeed) else kmh(t.maxSpeed)),
                     "Anstieg" to "%.0f m".format(t.elevGain),
-                    "Punkte" to pointCount.toString(),
+                    "Punkte" to (if (hasTrack) pointCount.toString() else "–"),
                 )
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onShare, Modifier.weight(1f)) {
+                Button(onShare, Modifier.weight(1f), enabled = hasTrack) {
                     Text("GPX teilen", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(onUpload, Modifier.weight(1f), enabled = canUpload) {

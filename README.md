@@ -35,6 +35,7 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
   Ersatzpositionen) werden verworfen, Strecke zählt erst ab deutlicher Bewegung, Höchstgeschwindigkeit als
   Median der Doppler-Messung – in simulierten Fahrten mit starkem Rauschen unter 3 % Distanzfehler
 - **Touren**: Liste mit Filter, Detail mit Karte, GPX teilen; automatischer Upload zum Server
+- **Touren nachtragen** – von Hand (Standard) oder per GPX-Datei, Sportarten Rad, Laufen und **Zwift**
 - **Statistik**: Woche, Monat, Jahr, gesamt, Diagramm 12 Wochen/Monate, Durchschnitte, Rekorde,
   **Excel-Export**
 - **Handy finden**: meldet alle 15 Minuten Position und Akkustand und führt Befehle aus der Weboberfläche aus
@@ -45,7 +46,7 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 | Reiter | Inhalt |
 |---|---|
 | **Handy** | letzte Position, Genauigkeit, Akku, Verlauf (6 h / 24 h / 7 Tage); **Klingeln lassen** (volle Lautstärke über den Alarmkanal, auch im Lautlos-Modus) und **Position anfordern**; danach meldet sich das Handy 15 Minuten lang jede Minute |
-| **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern, löschen; **nachbearbeiten**: zuschneiden (Anfang/Ende mit Vorschau auf der Karte), mit verbesserter GPS-Filterung neu berechnen, Werte korrigieren – bearbeitete Touren überschreibt ein erneuter Upload vom Handy nicht; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
+| **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern (Rad, Laufen, Zwift), löschen; **nachbearbeiten**: zuschneiden (Anfang/Ende mit Vorschau auf der Karte), mit verbesserter GPS-Filterung neu berechnen, Werte korrigieren – bearbeitete Touren überschreibt ein erneuter Upload vom Handy nicht; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
 | **Routen** | **Routenplanung**: Orte suchen oder auf die Karte klicken, Punkte ziehen und einfügen; Profile Trekking, Rennrad, Gravel, MTB, „Sicher“, zu Fuß; Distanz, Anstieg, Abstieg, Zeit, Höhenprofil; speichern und als **GPX für den Radcomputer** herunterladen |
 | **Statistik** | wie in der App, aus allen Touren am Server (inkl. nachgetragener), mit Diagramm und **Excel-Download** |
 | **Konto** | Passwort ändern, angemeldete Handys ansehen und entfernen |
@@ -259,8 +260,10 @@ Secrets lassen sich nicht mehr auslesen.
   „Position anfordern“ wirken daher erst beim nächsten Check-in.
 - Pro Benutzer wird ein Handy geortet; bei mehreren Handys zeigt die Weboberfläche die zuletzt gemeldete
   Position, und Befehle gehen an das Handy, das sich als nächstes meldet.
-- Die Statistik in der **App** rechnet mit den Touren auf dem Handy; nachgetragene Touren erscheinen nur in
-  der Statistik der Weboberfläche.
+- Die Statistik in der **App** rechnet mit den Touren auf dem Handy; im **Web** nachgetragene oder bearbeitete
+  Touren erscheinen nur in der Statistik der Weboberfläche (in der App nachgetragene auch dort).
+- Zwift-Touren werden nur nachgetragen (von Hand oder als GPX, z. B. über Strava exportiert), nicht live
+  aufgezeichnet; sie zählen in der Statistik als eigene Sportart.
 - Die App lädt Kartenkacheln online; ohne Mobilnetz bleibt die Karte unterwegs grau (die Aufzeichnung
   läuft weiter).
 - Keine iOS-App; am iPhone funktioniert die Weboberfläche.

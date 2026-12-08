@@ -53,22 +53,22 @@
       <button type="button" id="add-tour-btn" class="add-btn">+ Tour nachtragen</button>
       <div id="add-tour" class="add-tour" hidden>
         <div class="seg small" id="add-mode">
-          <button type="button" data-mode="gpx" class="active">GPX-Datei</button>
-          <button type="button" data-mode="manual">Von Hand</button>
+          <button type="button" data-mode="manual" class="active">Von Hand</button>
+          <button type="button" data-mode="gpx">GPX-Datei</button>
         </div>
-        <form id="gpx-form" class="stack">
+        <form id="gpx-form" class="stack" hidden>
           <label>GPX-Dateien (z. B. vom Radcomputer, Garmin Connect, Strava)
             <input type="file" name="files" accept=".gpx,application/gpx+xml" multiple required>
           </label>
           <label>Sportart
-            <select name="sport"><option value="auto">aus der Datei erkennen</option><option value="bike">Rad</option><option value="run">Laufen</option></select>
+            <select name="sport"><option value="auto">aus der Datei erkennen</option><option value="bike">Rad</option><option value="run">Laufen</option><option value="zwift">Zwift</option></select>
           </label>
           <button type="submit" class="primary">Importieren</button>
           <div id="gpx-result" class="import-result"></div>
         </form>
-        <form id="manual-form" class="stack" hidden>
+        <form id="manual-form" class="stack">
           <label>Name (optional) <input name="name" maxlength="100" placeholder="z. B. Runde um den Attersee"></label>
-          <label>Sportart <select name="type"><option value="bike">Rad</option><option value="run">Laufen</option></select></label>
+          <label>Sportart <select name="type"><option value="bike">Rad</option><option value="run">Laufen</option><option value="zwift">Zwift</option></select></label>
           <div class="row2">
             <label>Datum <input type="date" name="date" required></label>
             <label>Startzeit <input type="time" name="time" required></label>
@@ -130,6 +130,7 @@
           <button data-sport="" class="active">Alle</button>
           <button data-sport="bike">Rad</button>
           <button data-sport="run">Laufen</button>
+          <button data-sport="zwift">Zwift</button>
         </div>
         <a id="stats-xlsx" class="button" download>Als Excel herunterladen</a>
       </div>

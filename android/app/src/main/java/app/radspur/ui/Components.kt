@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,7 +16,11 @@ import androidx.compose.ui.unit.dp
 import app.radspur.data.Sport
 
 val Sport.icon: ImageVector
-    get() = if (this == Sport.RUN) Icons.AutoMirrored.Filled.DirectionsRun else Icons.Filled.DirectionsBike
+    get() = when (this) {
+        Sport.RUN -> Icons.AutoMirrored.Filled.DirectionsRun
+        Sport.ZWIFT -> Icons.Filled.SportsEsports
+        Sport.BIKE -> Icons.Filled.DirectionsBike
+    }
 
 /**
  * Werte in einem Raster mit gleich breiten Spalten. Jede Zelle bekommt ihre

@@ -36,6 +36,7 @@ const (
 	calcElevHyst     = 5.0
 	calcMaxSpeedBike = 25.0
 	calcMaxSpeedRun  = 8.5
+	calcMaxSpeedZwft = 30.0 // virtuelle Abfahrten in Zwift sind schneller als draußen
 )
 
 func pointDist(a, b tourPoint) float64 {
@@ -44,8 +45,11 @@ func pointDist(a, b tourPoint) float64 {
 
 func computeStats(pts []tourPoint, sport string) calcResult {
 	maxPlausible := calcMaxSpeedBike
-	if sport == "run" {
+	switch sport {
+	case "run":
 		maxPlausible = calcMaxSpeedRun
+	case "zwift":
+		maxPlausible = calcMaxSpeedZwft
 	}
 	var r calcResult
 	acc := func(p tourPoint) float64 {

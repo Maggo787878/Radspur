@@ -64,13 +64,34 @@ abstract class ScreensTestBase(device: DeviceConfig) {
         )
     }
 
-    @Test fun tourList() = shot { TourListContent(tours, null, {}, {}) }
+    @Test fun tourList() = shot { TourListContent(tours, null, {}, {}, {}) }
 
     @Test fun tourDetail() = shot { TourDetailContent(bike, 2_874, true, {}, {}, {}, mapStub) }
 
     @Test fun tourDetailRun() = shot { TourDetailContent(run, 1_120, true, {}, {}, {}, mapStub) }
 
     @Test fun stats() = shot { StatsContent(tours, null, {}, LocalDate.of(2026, 11, 24), {}) }
+
+    private val zwift = Tour(
+        3, "z", "Zwift Rennen", ts(LocalDateTime.of(2026, 11, 21, 18, 30)), ts(LocalDateTime.of(2026, 11, 21, 19, 35)),
+        distanceM = 32_500.0, movingS = 3_900, elevGain = 450.0, type = Sport.ZWIFT.id, source = Tour.SOURCE_MANUAL,
+    )
+
+    @Test fun tourListWithZwift() = shot { TourListContent(listOf(bike, zwift, run), null, {}, {}, {}) }
+
+    @Test fun tourDetailManual() = shot { TourDetailContent(zwift, 0, true, {}, {}, {}, mapStub) }
+
+    @Test fun addTourManual() = shot {
+        AddTourContent(
+            0, {}, ManualInput("Zwift Rennen", Sport.ZWIFT, LocalDate.of(2026, 12, 1), java.time.LocalTime.of(18, 30), "32,5", "1", "05", "450"),
+            {}, null, {}, {}, {}, null, Sport.BIKE, {}, "", {}, null, false, {}, {},
+        )
+    }
+
+    @Test fun addTourGpx() = shot {
+        val g = app.radspur.export.GpxImport(bike.copy(source = Tour.SOURCE_GPX), List(3_120) { app.radspur.data.TrackPoint(tourId = 0, ts = 0, lat = 0.0, lon = 0.0, alt = null, speed = null, acc = null) }, Sport.BIKE)
+        AddTourContent(1, {}, ManualInput(), {}, null, {}, {}, {}, g, Sport.BIKE, {}, "Attersee Runde", {}, null, false, {}, {})
+    }
 }
 
 class ScreensPixel5Test : ScreensTestBase(DeviceConfig.PIXEL_5)

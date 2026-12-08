@@ -60,7 +60,7 @@ fun AppNav() {
             NavigationBar {
                 dests.forEach { d ->
                     NavigationBarItem(
-                        selected = current == d.route || (d.route == "tours" && current?.startsWith("tour/") == true),
+                        selected = current == d.route || (d.route == "tours" && (current?.startsWith("tour/") == true || current == "tours/add")),
                         onClick = {
                             nav.navigate(d.route) {
                                 popUpTo(nav.graph.startDestinationId) { saveState = true }
@@ -77,7 +77,10 @@ fun AppNav() {
     ) { pad ->
         NavHost(nav, startDestination = "record", modifier = Modifier.padding(pad)) {
             composable("record") { RecordScreen() }
-            composable("tours") { ToursScreen(onOpen = { nav.navigate("tour/$it") }) }
+            composable("tours") { ToursScreen(onOpen = { nav.navigate("tour/$it") }, onAdd = { nav.navigate("tours/add") }) }
+            composable("tours/add") {
+                AddTourScreen(onSaved = { id -> nav.navigate("tour/$id") { popUpTo("tours") } })
+            }
             composable("tour/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
                 TourDetailScreen(it.arguments!!.getLong("id"), onDeleted = { nav.popBackStack() })
             }

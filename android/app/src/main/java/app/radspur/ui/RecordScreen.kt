@@ -77,11 +77,12 @@ fun RecordContent(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (idle) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    Sport.entries.forEachIndexed { i, sp ->
+                    val recordable = Sport.entries.filter { it.recordable }
+                    recordable.forEachIndexed { i, sp ->
                         SegmentedButton(
                             selected = sp == selectedSport,
                             onClick = { onSelectSport(sp) },
-                            shape = SegmentedButtonDefaults.itemShape(i, Sport.entries.size),
+                            shape = SegmentedButtonDefaults.itemShape(i, recordable.size),
                             icon = { Icon(sp.icon, null) },
                         ) { Text(sp.label) }
                     }

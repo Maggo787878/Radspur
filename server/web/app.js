@@ -17,7 +17,7 @@ const ago = ts => {
   return `vor ${Math.round(s / 86400)} Tagen`;
 };
 const fmtDur = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')} h`;
-const sportLabel = t => t.type === 'run' ? 'Laufen' : 'Rad';
+const sportLabel = t => ({ run: 'Laufen', zwift: 'Zwift' })[t.type] || 'Rad';
 const isRun = t => t.type === 'run';
 const pace = (m, s) => { if (!m || !s) return '–'; const spk = Math.round(s / (m / 1000)); return `${Math.floor(spk / 60)}:${String(spk % 60).padStart(2, '0')} /km`; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -121,7 +121,7 @@ async function showTour(id) {
       ${t.maxSpeed > 0 ? `<span>max <b>${(t.maxSpeed * 3.6).toFixed(1)}</b> km/h</span>` : ''}
       <span>↑ <b>${Math.round(t.elevGain)}</b> m</span>
       ${t.points && t.points.length ? `<a href="/tours/${t.id}/gpx">GPX</a>` : '<span class="muted">ohne Streckenverlauf</span>'}
-      <span class="tour-edit"><select id="tour-sport"><option value="bike">Rad</option><option value="run">Laufen</option></select>
+      <span class="tour-edit"><select id="tour-sport"><option value="bike">Rad</option><option value="run">Laufen</option><option value="zwift">Zwift</option></select>
         <button id="ren-tour" class="link">Umbenennen</button></span>
       <button id="edit-tour" class="link">Bearbeiten</button>
       <button id="del-tour" class="link">Löschen</button>
@@ -133,7 +133,7 @@ async function showTour(id) {
     catch (e) { alert(e.message); }
     await loadTours(); showTour(String(t.id));
   };
-  document.getElementById('tour-sport').value = t.type === 'run' ? 'run' : 'bike';
+  document.getElementById('tour-sport').value = t.type || 'bike';
   document.getElementById('tour-sport').onchange = e => patch(t.name, e.target.value);
   document.getElementById('ren-tour').onclick = () => { const n = prompt('Neuer Name:', t.name); if (n && n.trim()) patch(n.trim(), t.type); };
   document.getElementById('del-tour').onclick = async () => {

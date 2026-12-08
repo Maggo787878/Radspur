@@ -38,7 +38,7 @@ class RecalcWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         var updated = 0
         for (t in dao.allFinished()) {
             val pts = dao.points(t.id)
-            if (pts.size < 2) continue
+            if (pts.size < 2 || t.source != Tour.SOURCE_APP) continue // nur Handy-Aufzeichnungen
             val (nt, kept) = TourRecalc.recalc(t, pts)
             if (!TourRecalc.changed(t, nt) || kept.size < 2) continue
             dao.replacePoints(t.id, kept)

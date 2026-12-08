@@ -23,8 +23,8 @@ type gpxPoint struct {
 }
 
 type gpxFile struct {
-	name, typ string
-	pts       []gpxPoint
+	name, typ, creator string
+	pts                []gpxPoint
 }
 
 // parseGPX liest Track- (bzw. ersatzweise Routen-)Punkte mit Höhe und Zeit.
@@ -48,6 +48,13 @@ func parseGPX(r io.Reader) (*gpxFile, error) {
 		case xml.StartElement:
 			path = append(path, e.Name.Local)
 			text.Reset()
+			if e.Name.Local == "gpx" {
+				for _, a := range e.Attr {
+					if a.Name.Local == "creator" {
+						g.creator = strings.ToLower(a.Value)
+					}
+				}
+			}
 			if e.Name.Local == "trkpt" || e.Name.Local == "rtept" {
 				cur = &gpxPoint{}
 				for _, a := range e.Attr {
@@ -105,8 +112,16 @@ func haversine(a, b gpxPoint) float64 {
 	return 2 * R * math.Asin(math.Sqrt(h))
 }
 
-// sportFromGPX: Typangaben von Garmin, Strava, Komoot, Wahoo … auf bike/run abbilden.
-func sportFromGPX(typ string) string {
+// sportFromGPX: Typangaben von Garmin, Strava, Komoot, Wahoo, Zwift … abbilden.
+func sportFromGPX(g *gpxFile) string {
+	all := strings.ToLower(g.typ + " " + g.creator + " " + g.name)
+	if strings.Contains(all, "zwift") || strings.Contains(strings.ToLower(g.typ), "virtual") {
+		return "zwift"
+	}
+	return sportFromType(g.typ)
+}
+
+func sportFromType(typ string) string {
 	for _, k := range []string{"run", "lauf", "walk", "hik", "wander", "trail"} {
 		if strings.Contains(typ, k) {
 			return "run"
@@ -152,7 +167,8 @@ func (s *server) storeTour(uid int64, t tour, source string) (id int64, existed 
 	if t.Points == nil {
 		pts = []byte("[]")
 	}
-	err = s.db.QueryRow(`SELECT id FROM tours WHERE client_id=? AND user_id=?`, t.ClientID, uid).Scan(&id)
+	// Auch eine von der App importierte gleiche Datei („gpx-<hash>“ ohne Benutzer-ID) zählt als vorhanden.
+	err = s.db.QueryRow(`SELECT id FROM tours WHERE client_id IN (?,?) AND user_id=?`, t.ClientID, gpxBaseID(t.ClientID, uid), uid).Scan(&id)
 	if err == nil {
 		return id, true, nil
 	}
@@ -166,9 +182,9 @@ func (s *server) storeTour(uid int64, t tour, source string) (id int64, existed 
 }
 
 func defaultTourName(typ string, ts int64, loc *time.Location) string {
-	prefix := "Radtour"
-	if typ == "run" {
-		prefix = "Lauf"
+	prefix := map[string]string{"run": "Lauf", "zwift": "Zwift"}[typ]
+	if prefix == "" {
+		prefix = "Radtour"
 	}
 	return prefix + " " + time.UnixMilli(ts).In(loc).Format("02.01.2006 15:04")
 }
@@ -191,10 +207,10 @@ func (s *server) importGPX(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch sp := r.URL.Query().Get("sport"); sp {
-	case "bike", "run":
+	case "bike", "run", "zwift":
 		t.Type = sp
 	default:
-		t.Type = sportFromGPX(g.typ)
+		t.Type = sportFromGPX(g)
 	}
 	applyStats(&t) // Punkte bleiben vollständig (Radcomputer-Tracks sind meist sauber)
 	t.Name = cleanTourName(r.URL.Query().Get("name"))

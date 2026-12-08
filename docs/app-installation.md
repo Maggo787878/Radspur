@@ -76,6 +76,10 @@ Anleitungen für weitere Geräte: https://dontkillmyapp.com
 - **Aufzeichnen:** oben Rad oder Laufen wählen → *Radtour starten* bzw. *Lauf starten*. Die Aufzeichnung läuft auch bei gesperrtem
   Bildschirm weiter. *Beenden* speichert die Tour und lädt sie zum Server hoch.
 - **Touren:** Liste und Details mit Karte, GPX teilen.
+- **Tour nachtragen** (Knopf unten in *Touren*): *Von Hand* – Sportart (Rad, Laufen, Zwift), Datum,
+  Startzeit, km, Zeit, Höhenmeter – oder *GPX-Datei* auswählen (Radcomputer, Garmin Connect, Strava, Zwift).
+  Wird auch zum Server hochgeladen; dieselbe GPX-Datei landet nicht doppelt, auch wenn sie zusätzlich im Web
+  importiert wird.
 - **Statistik:** Woche, Monat, Jahr, gesamt; Export als Excel-Datei.
 - **Weboberfläche** (`https://radspur.mwonline.at`): Handy orten und klingeln lassen, Touren und Statistik,
   Routen planen und als GPX für den Radcomputer herunterladen, Touren nachtragen.

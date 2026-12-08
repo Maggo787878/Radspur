@@ -188,11 +188,11 @@ func writeXlsx(out io.Writer, sheets []*xsheet) error {
 
 // ---------- Auswertung als Excel ----------
 
-var totalsHeader = []string{"Touren", "km gesamt", "km Rad", "km Laufen", "Zeit in Bewegung", "Höhenmeter"}
+var totalsHeader = []string{"Touren", "km gesamt", "km Rad", "km Laufen", "km Zwift", "Zeit in Bewegung", "Höhenmeter"}
 
 func totalsCells(t statTotals) []xcell {
 	return []xcell{xnum(float64(t.Count), fInt), xnum(t.DistanceM/1000, fDec2), xnum(t.BikeM/1000, fDec2),
-		xnum(t.RunM/1000, fDec2), xduration(t.MovingS), xnum(t.ElevGain, fInt)}
+		xnum(t.RunM/1000, fDec2), xnum(t.ZwiftM/1000, fDec2), xduration(t.MovingS), xnum(t.ElevGain, fInt)}
 }
 
 func heads(h ...string) []xcell {
@@ -205,7 +205,7 @@ func heads(h ...string) []xcell {
 
 func buildReport(tours []tour, st stats, now time.Time) []*xsheet {
 	today := st.day(now.UnixMilli())
-	ov := &xsheet{name: "Übersicht", widths: []float64{16, 8, 11, 10, 11, 17, 11, 10}}
+	ov := &xsheet{name: "Übersicht", widths: []float64{16, 8, 11, 10, 11, 10, 17, 11, 10}}
 	ov.row(heads(append([]string{"Zeitraum"}, append(totalsHeader, "Ø km/h")...)...)...)
 	line := func(label string, t statTotals) {
 		ov.row(append(append([]xcell{xtxt(label)}, totalsCells(t)...), xnum(t.avgSpeed()*3.6, fDec1))...)
@@ -218,7 +218,7 @@ func buildReport(tours []tour, st stats, now time.Time) []*xsheet {
 	ov.row(xtxt("Erstellt"), xdatetime(now.In(st.loc)))
 
 	periodSheet := func(name, first string, ps []period) *xsheet {
-		s := &xsheet{name: name, widths: []float64{16, 12, 8, 11, 10, 11, 17, 11}}
+		s := &xsheet{name: name, widths: []float64{16, 12, 8, 11, 10, 11, 10, 17, 11}}
 		s.row(heads(append([]string{first, "Beginn"}, totalsHeader...)...)...)
 		for _, p := range ps {
 			s.row(append([]xcell{xtxt(p.Label), xdate(p.Start)}, totalsCells(p.Totals)...)...)
@@ -229,9 +229,9 @@ func buildReport(tours []tour, st stats, now time.Time) []*xsheet {
 	ts.row(heads("Start", "Sportart", "Name", "km", "Zeit in Bewegung", "Ø km/h", "Ø min/km", "max km/h", "Höhenmeter")...)
 	for _, t := range tours {
 		km := t.DistanceM / 1000
-		sport := "Rad"
-		if t.Type == "run" {
-			sport = "Laufen"
+		sport := map[string]string{"run": "Laufen", "zwift": "Zwift"}[t.Type]
+		if sport == "" {
+			sport = "Rad"
 		}
 		avg, pace := xempty(), xempty()
 		if t.MovingS > 0 {

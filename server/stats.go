@@ -16,6 +16,7 @@ type statTotals struct {
 	ElevGain  float64 `json:"elevGain"`
 	BikeM     float64 `json:"bikeM"`
 	RunM      float64 `json:"runM"`
+	ZwiftM    float64 `json:"zwiftM"`
 }
 
 func (t *statTotals) add(x tour) {
@@ -23,9 +24,12 @@ func (t *statTotals) add(x tour) {
 	t.DistanceM += x.DistanceM
 	t.MovingS += x.MovingS
 	t.ElevGain += x.ElevGain
-	if x.Type == "run" {
+	switch x.Type {
+	case "run":
 		t.RunM += x.DistanceM
-	} else {
+	case "zwift":
+		t.ZwiftM += x.DistanceM
+	default:
 		t.BikeM += x.DistanceM
 	}
 }
