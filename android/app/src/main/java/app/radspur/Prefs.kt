@@ -33,6 +33,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("fast_checks_left", 0)
         set(v) = sp.edit().putInt("fast_checks_left", v).apply()
 
+    /** Version der zuletzt ausgeführten Touren-Nachberechnung. */
+    var recalcVersion: Int
+        get() = sp.getInt("recalc_version", 0)
+        set(v) = sp.edit().putInt("recalc_version", v).apply()
+
     var lastCheckIn: Long
         get() = sp.getLong("last_check_in", 0)
         set(v) = sp.edit().putLong("last_check_in", v).apply()

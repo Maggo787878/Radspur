@@ -31,6 +31,9 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 - **Aufzeichnen** für **Rad** oder **Laufen** mit Live-Karte (OpenStreetMap), auch bei gesperrtem
   Bildschirm; Rad zeigt km/h, Laufen das Tempo in min/km
 - Distanz, Zeit in Bewegung, Ø- und Höchstwert, Höhenmeter, GPS-Genauigkeit; Pause/Weiter
+- **GPS-Filterung** gegen Zickzack und Ausreißer: ungenaue Punkte und Sprünge (z. B. WLAN-/Mobilfunk-
+  Ersatzpositionen) werden verworfen, Strecke zählt erst ab deutlicher Bewegung, Höchstgeschwindigkeit als
+  Median der Doppler-Messung – in simulierten Fahrten mit starkem Rauschen unter 3 % Distanzfehler
 - **Touren**: Liste mit Filter, Detail mit Karte, GPX teilen; automatischer Upload zum Server
 - **Statistik**: Woche, Monat, Jahr, gesamt, Diagramm 12 Wochen/Monate, Durchschnitte, Rekorde,
   **Excel-Export**
@@ -42,7 +45,7 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 | Reiter | Inhalt |
 |---|---|
 | **Handy** | letzte Position, Genauigkeit, Akku, Verlauf (6 h / 24 h / 7 Tage); **Klingeln lassen** (volle Lautstärke über den Alarmkanal, auch im Lautlos-Modus) und **Position anfordern**; danach meldet sich das Handy 15 Minuten lang jede Minute |
-| **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern, löschen; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
+| **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern, löschen; **nachbearbeiten**: zuschneiden (Anfang/Ende mit Vorschau auf der Karte), mit verbesserter GPS-Filterung neu berechnen, Werte korrigieren – bearbeitete Touren überschreibt ein erneuter Upload vom Handy nicht; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
 | **Routen** | **Routenplanung**: Orte suchen oder auf die Karte klicken, Punkte ziehen und einfügen; Profile Trekking, Rennrad, Gravel, MTB, „Sicher“, zu Fuß; Distanz, Anstieg, Abstieg, Zeit, Höhenprofil; speichern und als **GPX für den Radcomputer** herunterladen |
 | **Statistik** | wie in der App, aus allen Touren am Server (inkl. nachgetragener), mit Diagramm und **Excel-Download** |
 | **Konto** | Passwort ändern, angemeldete Handys ansehen und entfernen |

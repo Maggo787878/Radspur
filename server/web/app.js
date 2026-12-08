@@ -104,9 +104,11 @@ async function loadTours() {
     </div>`).join('');
   list.querySelectorAll('.tour').forEach(el => el.onclick = () => showTour(el.dataset.id));
 }
-const srcTag = t => t.source === 'gpx' ? '<span class="src">GPX</span>' : t.source === 'manual' ? '<span class="src">manuell</span>' : '';
+const srcTag = t => (t.source === 'gpx' ? '<span class="src">GPX</span>' : t.source === 'manual' ? '<span class="src">manuell</span>' : '')
+  + (t.edited ? ' <span class="src">bearbeitet</span>' : '');
 
 async function showTour(id) {
+  clearTrimLayers();
   document.querySelectorAll('.tour').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
   const t = await api('/api/web/tours/' + id);
   const avg = t.movingS ? t.distanceM / t.movingS * 3.6 : 0;
@@ -121,8 +123,11 @@ async function showTour(id) {
       ${t.points && t.points.length ? `<a href="/tours/${t.id}/gpx">GPX</a>` : '<span class="muted">ohne Streckenverlauf</span>'}
       <span class="tour-edit"><select id="tour-sport"><option value="bike">Rad</option><option value="run">Laufen</option></select>
         <button id="ren-tour" class="link">Umbenennen</button></span>
+      <button id="edit-tour" class="link">Bearbeiten</button>
       <button id="del-tour" class="link">Löschen</button>
-    </div>`;
+    </div>
+    <div id="tour-editor" class="tour-editor" hidden></div>`;
+  document.getElementById('edit-tour').onclick = () => openTourEditor(t);
   const patch = async (name, type) => {
     try { await api('/api/web/tours/' + t.id, { method: 'PATCH', body: JSON.stringify({ name, type }) }); }
     catch (e) { alert(e.message); }
@@ -634,3 +639,96 @@ async function loadRouteList() {
     } catch (err) { msg.className = 'error'; msg.textContent = err.message.trim(); }
   };
 })();
+
+// ---------- Tour nachbearbeiten ----------
+let trimLayers = [];
+function clearTrimLayers() { trimLayers.forEach(l => l.remove()); trimLayers = []; if (tourLine) tourLine.setStyle({ opacity: 1 }); }
+
+function openTourEditor(t) {
+  const ed = document.getElementById('tour-editor');
+  const pts = t.points || [], n = pts.length;
+  // Karte an die geänderte Höhe anpassen und die ganze Tour zeigen
+  const refit = () => setTimeout(() => {
+    tourMap.invalidateSize();
+    if (n > 1) tourMap.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])), { padding: [20, 20] });
+  }, 0);
+  if (!ed.hidden) { ed.hidden = true; clearTrimLayers(); refit(); return; }
+  ed.hidden = false;
+  const h = Math.floor(t.movingS / 3600), m = Math.round(t.movingS / 60) % 60;
+  ed.innerHTML = `
+    ${n > 1 ? `<section>
+      <h4>Zuschneiden</h4>
+      <p class="muted">Anfang und Ende verschieben – z. B. wenn die Aufzeichnung zu spät beendet wurde. Rot bleibt, grau fällt weg.</p>
+      <label>Anfang <input type="range" id="trim-from" min="0" max="${n - 1}" value="0"></label>
+      <label>Ende <input type="range" id="trim-to" min="0" max="${n - 1}" value="${n - 1}"></label>
+      <p id="trim-info" class="muted"></p>
+      <button type="button" id="trim-save">Zuschneiden &amp; neu berechnen</button>
+    </section>
+    <section>
+      <h4>GPS-Ausreißer filtern</h4>
+      <p class="muted">Berechnet Distanz, Zeit, Höchstgeschwindigkeit und Höhenmeter mit der verbesserten GPS-Filterung neu${t.source !== 'gpx' ? ' und entfernt Zickzack-Punkte aus der Strecke' : ''}.</p>
+      <button type="button" id="recalc-save">Neu berechnen</button>
+    </section>` : ''}
+    <section>
+      <h4>Werte korrigieren</h4>
+      <div class="row4">
+        <label>km <input type="number" id="ev-km" min="0.1" max="1000" step="0.01" value="${(t.distanceM / 1000).toFixed(2)}"></label>
+        <label>Zeit (h:mm) <input id="ev-dur" value="${h}:${String(m).padStart(2, '0')}" pattern="\\d{1,2}:[0-5]\\d"></label>
+        <label>Höhenmeter <input type="number" id="ev-elev" min="0" max="20000" value="${Math.round(t.elevGain)}"></label>
+        <label>max km/h <input type="number" id="ev-max" min="0" max="108" step="0.1" value="${(t.maxSpeed * 3.6).toFixed(1)}"></label>
+      </div>
+      <button type="button" id="values-save">Werte speichern</button>
+    </section>
+    <p id="edit-msg"></p>
+    <p class="muted small-note">Bearbeitungen gelten am Server (Weboberfläche, Statistik, Excel). Ein erneuter Upload vom Handy überschreibt sie nicht; die Tour am Handy selbst bleibt unverändert.</p>`;
+  refit();
+  const msg = (text, err) => { const el = document.getElementById('edit-msg'); el.textContent = text; el.className = err ? 'error' : 'ok'; };
+  const done = async () => { clearTrimLayers(); await loadTours(); showTour(String(t.id)); };
+
+  if (n > 1) {
+    const from = document.getElementById('trim-from'), to = document.getElementById('trim-to');
+    const fmtT = ts => new Date(ts).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' });
+    const update = () => {
+      let a = +from.value, b = +to.value;
+      if (a >= b) { if (document.activeElement === from) a = from.value = Math.max(0, b - 1); else b = to.value = Math.min(n - 1, a + 1); }
+      clearTrimLayers();
+      if (tourLine) tourLine.setStyle({ opacity: 0 });
+      const ll = pts.map(p => [p.lat, p.lon]);
+      const grey = { color: '#9aa1a8', weight: 4, opacity: .7, dashArray: '6 6' };
+      if (a > 0) trimLayers.push(L.polyline(ll.slice(0, a + 1), grey).addTo(tourMap));
+      if (b < n - 1) trimLayers.push(L.polyline(ll.slice(b), grey).addTo(tourMap));
+      trimLayers.push(L.polyline(ll.slice(a, b + 1), { color: '#c62828', weight: 4 }).addTo(tourMap));
+      trimLayers.push(L.circleMarker(ll[a], { radius: 7, color: '#fff', weight: 2, fillColor: '#2e7d32', fillOpacity: 1 }).addTo(tourMap));
+      trimLayers.push(L.circleMarker(ll[b], { radius: 7, color: '#fff', weight: 2, fillColor: '#c62828', fillOpacity: 1 }).addTo(tourMap));
+      const mins = Math.round((pts[b].ts - pts[a].ts) / 60000);
+      document.getElementById('trim-info').textContent =
+        `${fmtT(pts[a].ts)} – ${fmtT(pts[b].ts)} Uhr (${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')} h), ${b - a + 1} von ${n} Punkten`;
+    };
+    from.oninput = update; to.oninput = update; update();
+    document.getElementById('trim-save').onclick = async () => {
+      if (+from.value === 0 && +to.value === n - 1) return msg('Nichts abgeschnitten.', true);
+      if (!confirm('Abgeschnittene Teile werden endgültig entfernt. Fortfahren?')) return;
+      try { await api(`/api/web/tours/${t.id}/trim`, { method: 'POST', body: JSON.stringify({ from: +from.value, to: +to.value }) }); await done(); }
+      catch (e) { msg(e.message.trim(), true); }
+    };
+    document.getElementById('recalc-save').onclick = async () => {
+      try {
+        const r = await api(`/api/web/tours/${t.id}/recalc`, { method: 'POST' });
+        await done();
+        alert(`Neu berechnet: ${(r.before / 1000).toFixed(2).replace('.', ',')} km → ${(r.distanceM / 1000).toFixed(2).replace('.', ',')} km, max ${(r.maxSpeed * 3.6).toFixed(1).replace('.', ',')} km/h`);
+      } catch (e) { msg(e.message.trim(), true); }
+    };
+  }
+  document.getElementById('values-save').onclick = async () => {
+    const dur = document.getElementById('ev-dur').value.match(/^(\d{1,2}):([0-5]\d)$/);
+    if (!dur) return msg('Zeit bitte als h:mm angeben, z. B. 1:45', true);
+    const body = {
+      distanceM: Math.round(parseFloat(document.getElementById('ev-km').value) * 1000),
+      movingS: (+dur[1]) * 3600 + (+dur[2]) * 60,
+      elevGain: Number(document.getElementById('ev-elev').value || 0),
+      maxSpeed: Number(document.getElementById('ev-max').value || 0) / 3.6,
+    };
+    try { await api(`/api/web/tours/${t.id}/values`, { method: 'POST', body: JSON.stringify(body) }); await done(); }
+    catch (e) { msg(e.message.trim(), true); }
+  };
+}

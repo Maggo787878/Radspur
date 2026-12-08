@@ -111,6 +111,7 @@ class Api(private val prefs: Prefs) {
                 put("ts", p.ts); put("lat", p.lat); put("lon", p.lon)
                 p.alt?.let { put("alt", it) }
                 p.speed?.let { put("speed", it.toDouble()) }
+                p.acc?.let { put("acc", it.toDouble()) }
             })
         }
         val body = JSONObject().apply {

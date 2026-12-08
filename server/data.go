@@ -210,20 +210,23 @@ type tourPoint struct {
 	Lon   float64  `json:"lon"`
 	Alt   *float64 `json:"alt,omitempty"`
 	Speed *float64 `json:"speed,omitempty"`
+	Acc   *float64 `json:"acc,omitempty"` // Genauigkeit in m (von der App)
 }
 
 type tour struct {
-	ID        int64       `json:"id"`
-	ClientID  string      `json:"clientId"`
-	Name      string      `json:"name"`
-	StartTS   int64       `json:"startTs"`
-	EndTS     int64       `json:"endTs"`
-	DistanceM float64     `json:"distanceM"`
-	MovingS   int64       `json:"movingS"`
-	MaxSpeed  float64     `json:"maxSpeed"`
-	ElevGain  float64     `json:"elevGain"`
-	Type      string      `json:"type"`
-	Source    string      `json:"source,omitempty"` // app | gpx | manual
+	ID        int64   `json:"id"`
+	ClientID  string  `json:"clientId"`
+	Name      string  `json:"name"`
+	StartTS   int64   `json:"startTs"`
+	EndTS     int64   `json:"endTs"`
+	DistanceM float64 `json:"distanceM"`
+	MovingS   int64   `json:"movingS"`
+	MaxSpeed  float64 `json:"maxSpeed"`
+	ElevGain  float64 `json:"elevGain"`
+	Type      string  `json:"type"`
+	Source    string  `json:"source,omitempty"` // app | gpx | manual
+	Edited    bool    `json:"edited,omitempty"` // im Web nachbearbeitet
+	userID    int64
 	Points    []tourPoint `json:"points,omitempty"`
 }
 
@@ -247,6 +250,11 @@ func (s *server) postTour(w http.ResponseWriter, r *http.Request) {
 	if t.Name == "" {
 		t.Name = time.UnixMilli(t.StartTS).Format("02.01.2006 15:04")
 	}
+	var edited bool
+	if s.db.QueryRow(`SELECT edited FROM tours WHERE client_id=? AND user_id=?`, t.ClientID, uid).Scan(&edited) == nil && edited {
+		w.WriteHeader(http.StatusNoContent) // im Web bearbeitet – Handy-Stand nicht übernehmen
+		return
+	}
 	pts, _ := json.Marshal(t.Points)
 	// Upsert nur auf eigene Touren: gehört die client_id einem anderen
 	// Benutzer, greift das WHERE nicht und es wird nichts geändert.
@@ -269,7 +277,7 @@ func (s *server) postTour(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listTours(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.db.Query(`SELECT id,client_id,name,start_ts,end_ts,distance_m,moving_s,max_speed,elev_gain,type,source
+	rows, err := s.db.Query(`SELECT id,client_id,name,start_ts,end_ts,distance_m,moving_s,max_speed,elev_gain,type,source,edited
 		FROM tours WHERE user_id=? ORDER BY start_ts DESC`, currentUser(r).ID)
 	if err != nil {
 		httpErr(w, err, 500)
@@ -279,7 +287,7 @@ func (s *server) listTours(w http.ResponseWriter, r *http.Request) {
 	out := []tour{}
 	for rows.Next() {
 		var t tour
-		if err := rows.Scan(&t.ID, &t.ClientID, &t.Name, &t.StartTS, &t.EndTS, &t.DistanceM, &t.MovingS, &t.MaxSpeed, &t.ElevGain, &t.Type, &t.Source); err != nil {
+		if err := rows.Scan(&t.ID, &t.ClientID, &t.Name, &t.StartTS, &t.EndTS, &t.DistanceM, &t.MovingS, &t.MaxSpeed, &t.ElevGain, &t.Type, &t.Source, &t.Edited); err != nil {
 			httpErr(w, err, 500)
 			return
 		}
@@ -291,9 +299,9 @@ func (s *server) listTours(w http.ResponseWriter, r *http.Request) {
 func (s *server) loadTour(r *http.Request) (*tour, error) {
 	var t tour
 	var pts string
-	err := s.db.QueryRow(`SELECT id,client_id,name,start_ts,end_ts,distance_m,moving_s,max_speed,elev_gain,type,source,points
+	err := s.db.QueryRow(`SELECT id,client_id,name,start_ts,end_ts,distance_m,moving_s,max_speed,elev_gain,type,source,edited,points
 		FROM tours WHERE id=? AND user_id=?`, r.PathValue("id"), currentUser(r).ID).
-		Scan(&t.ID, &t.ClientID, &t.Name, &t.StartTS, &t.EndTS, &t.DistanceM, &t.MovingS, &t.MaxSpeed, &t.ElevGain, &t.Type, &t.Source, &pts)
+		Scan(&t.ID, &t.ClientID, &t.Name, &t.StartTS, &t.EndTS, &t.DistanceM, &t.MovingS, &t.MaxSpeed, &t.ElevGain, &t.Type, &t.Source, &t.Edited, &pts)
 	if err != nil {
 		return nil, err
 	}

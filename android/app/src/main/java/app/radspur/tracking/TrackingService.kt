@@ -87,14 +87,14 @@ class TrackingService : LifecycleService() {
         val dao = app.db.tours()
         val existing = dao.activeTour()
         val t = if (existing != null) {
-            calc = TourCalculator(existing.distanceM, existing.movingS, existing.maxSpeed, existing.elevGain)
+            calc = TourCalculator.forSport(existing.sport, existing.distanceM, existing.movingS, existing.maxSpeed, existing.elevGain)
             existing
         } else {
             val now = System.currentTimeMillis()
             val prefix = if (sport == Sport.RUN) "Lauf" else "Radtour"
             val name = prefix + " " + SimpleDateFormat("EEE dd.MM.yyyy HH:mm", Locale.GERMAN).format(Date(now))
             val newTour = Tour(clientId = UUID.randomUUID().toString(), name = name, startTs = now, type = sport.id)
-            calc = TourCalculator()
+            calc = TourCalculator.forSport(sport)
             newTour.copy(id = dao.insert(newTour))
         }
         tour = t
@@ -132,7 +132,7 @@ class TrackingService : LifecycleService() {
     private suspend fun onLocation(loc: Location) = mutex.withLock {
         val t = tour ?: return@withLock
         if (_state.value.status != TrackStatus.RECORDING) return@withLock
-        val store = calc.add(loc)
+        val store = calc.add(loc.toFix())
         val dao = app.db.tours()
         var path = _state.value.path
         if (store) {
@@ -225,5 +225,13 @@ class TrackingService : LifecycleService() {
         }
     }
 }
+
+fun Location.toFix() = Fix(
+    time = time, lat = latitude, lon = longitude,
+    alt = if (hasAltitude()) altitude else null,
+    acc = if (hasAccuracy()) accuracy else null,
+    speed = if (hasSpeed()) speed else null,
+    speedAcc = if (android.os.Build.VERSION.SDK_INT >= 26 && hasSpeedAccuracy()) speedAccuracyMetersPerSecond else null,
+)
 
 fun formatDuration(s: Long) = "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)

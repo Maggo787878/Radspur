@@ -115,9 +115,7 @@ func sportFromGPX(typ string) string {
 	return "bike"
 }
 
-// tourFromGPX berechnet die Kennzahlen nach denselben Regeln wie die App:
-// Bewegung ab 0,8 m/s, Höhenmeter mit 5 m Hysterese, Höchstgeschwindigkeit
-// über mindestens 10 s gemittelt (gegen GPS-Ausreißer).
+// tourFromGPX liest Punkte und Zeitraum; die Kennzahlen berechnet applyStats.
 func tourFromGPX(g *gpxFile) (tour, error) {
 	var t tour
 	pts := g.pts[:0:0]
@@ -133,46 +131,8 @@ func tourFromGPX(g *gpxFile) (tour, error) {
 	if pts[0].t.IsZero() || pts[len(pts)-1].t.IsZero() {
 		return t, routeError{"GPX enthält keine Zeitstempel (geplante Route?) – Tour bitte von Hand eintragen"}
 	}
-	var dist, moving, maxSpeed, gain float64
-	ref, hasRef := 0.0, false
-	win := 0 // Anfang des Fensters für die Höchstgeschwindigkeit
-	cum := []float64{0}
-	for i := 1; i < len(pts); i++ {
-		a, b := pts[i-1], pts[i]
-		d := haversine(a, b)
-		dist += d
-		cum = append(cum, dist)
-		if dt := b.t.Sub(a.t).Seconds(); dt > 0 && dt <= 300 && d/dt >= 0.8 {
-			moving += dt
-		}
-		for win < i && b.t.Sub(pts[win+1].t).Seconds() >= 10 {
-			win++
-		}
-		if dt := b.t.Sub(pts[win].t).Seconds(); dt >= 10 {
-			if v := (dist - cum[win]) / dt; v < 30 && v > maxSpeed {
-				maxSpeed = v
-			}
-		}
-		if b.hasEle {
-			switch {
-			case !hasRef:
-				ref, hasRef = b.ele, true
-			case b.ele-ref > 5:
-				gain += b.ele - ref
-				ref = b.ele
-			case ref-b.ele > 5:
-				ref = b.ele
-			}
-		} else if a.hasEle && !hasRef {
-			ref, hasRef = a.ele, true
-		}
-	}
 	t.StartTS = pts[0].t.UnixMilli()
 	t.EndTS = pts[len(pts)-1].t.UnixMilli()
-	t.DistanceM = math.Round(dist)
-	t.MovingS = int64(moving)
-	t.MaxSpeed = maxSpeed
-	t.ElevGain = math.Round(gain)
 	for _, p := range pts {
 		tp := tourPoint{TS: p.t.UnixMilli(), Lat: p.lat, Lon: p.lon}
 		if p.hasEle {
@@ -236,6 +196,7 @@ func (s *server) importGPX(w http.ResponseWriter, r *http.Request) {
 	default:
 		t.Type = sportFromGPX(g.typ)
 	}
+	applyStats(&t) // Punkte bleiben vollständig (Radcomputer-Tracks sind meist sauber)
 	t.Name = cleanTourName(r.URL.Query().Get("name"))
 	if t.Name == "" {
 		t.Name = cleanTourName(g.name)
@@ -326,4 +287,11 @@ func (s *server) patchTour(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// applyStats setzt Distanz, Zeit, Höchstgeschwindigkeit und Höhenmeter aus den Punkten.
+func applyStats(t *tour) []int {
+	r := computeStats(t.Points, t.Type)
+	t.DistanceM, t.MovingS, t.MaxSpeed, t.ElevGain = r.DistanceM, r.MovingS, r.MaxSpeed, r.ElevGain
+	return r.Kept
 }

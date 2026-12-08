@@ -77,6 +77,17 @@ interface TourDao {
 
     @Query("SELECT * FROM points WHERE tourId = :tourId ORDER BY ts")
     suspend fun points(tourId: Long): List<TrackPoint>
+
+    @Query("DELETE FROM points WHERE tourId = :tourId")
+    suspend fun deletePoints(tourId: Long)
+
+    @Insert suspend fun insertPoints(points: List<TrackPoint>)
+
+    @Transaction
+    suspend fun replacePoints(tourId: Long, points: List<TrackPoint>) {
+        deletePoints(tourId)
+        insertPoints(points.map { it.copy(id = 0, tourId = tourId) })
+    }
 }
 
 @Database(entities = [Tour::class, TrackPoint::class], version = 2, exportSchema = false)
