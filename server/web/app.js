@@ -384,10 +384,12 @@ async function initRoutes() {
   $('rt-loop').onclick = () => { if (rt.wps.length > 1) { rt.wps.push(rt.wps[0]); rt.labels.push(rt.labels[0]); changed(); } };
   $('rt-new').onclick = () => { if (!rt.dirty || confirm('Ungespeicherte Änderungen verwerfen?')) newRoute(); };
   $('rt-save').onclick = () => saveRoute().catch(e => rtStatus(e.message, true));
-  $('rt-gpx').onclick = async () => {
-    try { if (!rt.id || rt.dirty) await saveRoute(); location.href = `/routes/${rt.id}/gpx`; }
+  const download = fmt => async () => {
+    try { if (!rt.id || rt.dirty) await saveRoute(); location.href = `/routes/${rt.id}/gpx${fmt ? '?format=' + fmt : ''}`; }
     catch (e) { rtStatus(e.message, true); }
   };
+  $('rt-gpx').onclick = download('');
+  $('rt-osmand').onclick = download('osmand');
   $('rt-name').oninput = () => { rt.dirty = true; rt.nameTouched = true; };
   $('rt-search').onsubmit = async e => {
     e.preventDefault();
@@ -483,17 +485,24 @@ async function calcRoute() {
 
 function drawRoute() {
   if (rt.line) { rt.line.remove(); rt.line = null; }
+  if (rt.turnLayer) { rt.turnLayer.remove(); rt.turnLayer = null; }
   const r = rt.result, st = $('rt-stats');
   if (!r) { st.innerHTML = ''; $('rt-elev').hidden = true; return; }
   rt.line = L.polyline(r.track.map(p => [p[0], p[1]]), { color: '#1f6feb', weight: 5, opacity: .85 }).addTo(rt.map);
   rt.line.on('click', e => { L.DomEvent.stopPropagation(e); insertWaypoint([e.latlng.lat, e.latlng.lng]); });
   // Route ganz zeigen, wenn sie aus dem sichtbaren Ausschnitt ragt
   if (!rt.map.getBounds().contains(rt.line.getBounds())) rt.map.fitBounds(rt.line.getBounds(), { padding: [30, 30] });
+  // Abbiegehinweise als kleine Punkte; Überfahren zeigt die Ansage
+  const turns = (r.turns || []).filter(t => t.cmd !== 'C' && t.cmd !== 'BL' && r.track[t.i]);
+  rt.turnLayer = L.layerGroup(turns.map(t => L.circleMarker([r.track[t.i][0], r.track[t.i][1]],
+    { radius: 4, color: '#fff', weight: 1.5, fillColor: '#d29922', fillOpacity: 1, bubblingMouseEvents: false })
+    .bindTooltip(esc(t.text || ''), { direction: 'top' }))).addTo(rt.map);
   rt.markers.forEach(m => m.bringToFront && m.bringToFront());
   const h = Math.floor(r.timeS / 3600), m = Math.round(r.timeS / 60) % 60;
   st.innerHTML = `<dt>Distanz</dt><dd>${(r.distanceM / 1000).toFixed(1).replace('.', ',')} km</dd>
     <dt>Anstieg</dt><dd>↑ ${Math.round(r.ascendM)} m</dd><dt>Abstieg</dt><dd>↓ ${Math.round(r.descendM)} m</dd>
-    <dt>Zeit (geschätzt)</dt><dd>ca. ${h}:${String(m).padStart(2, '0')} h</dd>`;
+    <dt>Zeit (geschätzt)</dt><dd>ca. ${h}:${String(m).padStart(2, '0')} h</dd>
+    ${r.turns ? `<dt>Abbiegehinweise</dt><dd>${turns.length}</dd>` : ''}`;
   $('rt-elev').hidden = false;
   rt.map.invalidateSize();
   drawElevation();
@@ -579,7 +588,7 @@ async function loadRouteList() {
     clearTimeout(rt.timer); if (rt.ctrl) rt.ctrl.abort(); // ausstehende Berechnung verwerfen
     rt.id = r.id; rt.wps = r.waypoints; rt.labels = r.waypoints.map(() => ''); rt.nameTouched = true;
     $('rt-name').value = r.name; $('rt-profile').value = r.profile;
-    rt.result = { track: r.track, distanceM: r.distanceM, ascendM: r.ascendM, descendM: r.descendM, timeS: r.timeS };
+    rt.result = { track: r.track, distanceM: r.distanceM, ascendM: r.ascendM, descendM: r.descendM, timeS: r.timeS, turns: r.turns };
     rt.dirty = false;
     drawMarkers(); drawRoute(); rtStatus('');
     rt.map.fitBounds(L.latLngBounds(r.track.map(p => [p[0], p[1]])), { padding: [30, 30] });

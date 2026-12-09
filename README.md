@@ -50,7 +50,7 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 |---|---|
 | **Handy** | letzte Position, Genauigkeit, Akku, Verlauf (6 h / 24 h / 7 Tage); **Klingeln lassen** (volle Lautstärke über den Alarmkanal, auch im Lautlos-Modus) und **Position anfordern**; danach meldet sich das Handy 15 Minuten lang jede Minute |
 | **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern (Rad, Laufen, Zwift), löschen; **nachbearbeiten**: zuschneiden (Anfang/Ende mit Vorschau auf der Karte), mit verbesserter GPS-Filterung neu berechnen, Werte korrigieren – bearbeitete Touren überschreibt ein erneuter Upload vom Handy nicht; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
-| **Routen** | **Routenplanung**: Orte suchen oder auf die Karte klicken, Punkte ziehen und einfügen; Profile Trekking, Rennrad, Gravel, MTB, „Sicher“, zu Fuß; Distanz, Anstieg, Abstieg, Zeit, Höhenprofil; speichern und als **GPX für den Radcomputer** herunterladen |
+| **Routen** | **Routenplanung**: Orte suchen oder auf die Karte klicken, Punkte ziehen und einfügen; Profile Trekking, Rennrad, Gravel, MTB, „Sicher“, zu Fuß; Distanz, Anstieg, Abstieg, Zeit, Höhenprofil; **Abbiegehinweise** auf der Karte; speichern und als **GPX für den Radcomputer** (Abbiegungen werden angezeigt und gemeldet) oder **für OsmAnd mit Sprachansage** am Handy herunterladen – siehe [Navigation](docs/navigation.md) |
 | **Statistik** | wie in der App, aus allen Touren am Server (inkl. nachgetragener), mit Diagramm und **Excel-Download** |
 | **Konto** | Passwort ändern, angemeldete Handys ansehen und entfernen |
 | **Benutzer** | nur Admin: einladen, sperren, Passwort-Link, löschen |
@@ -335,7 +335,7 @@ cd android && ./gradlew recordPaparazziDebug
 `/locations`, `/commands`, `/tours` (inkl. `/tours/manual`, `/tours/import-gpx`, `PATCH /tours/{id}`),
 `/stats`, `/stats.xlsx`, `/routes`, `/route-calc`, `/route-profiles`, `/geocode`, `/me`, `/admin/*`
 (nur Admin). Einladungen: `GET/POST /api/invite/{token}`. GPX-Downloads: `/tours/{id}/gpx`,
-`/routes/{id}/gpx`. Healthcheck: `GET /healthz`.
+`/routes/{id}/gpx` (`?format=osmand` für OsmAnd, `?format=track` nur Strecke). Healthcheck: `GET /healthz`.
 
 ## Lizenzen
 

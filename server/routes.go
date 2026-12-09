@@ -55,6 +55,7 @@ type routeResult struct {
 	AscendM   float64      `json:"ascendM"`
 	DescendM  float64      `json:"descendM"`
 	TimeS     int64        `json:"timeS"`
+	Turns     []turn       `json:"turns"`
 }
 
 type routeError struct{ msg string }
@@ -88,7 +89,8 @@ func (s *server) calcRoute(ctx context.Context, wps [][2]float64, profile string
 	for i, p := range wps {
 		ll[i] = strconv.FormatFloat(p[1], 'f', 6, 64) + "," + strconv.FormatFloat(p[0], 'f', 6, 64)
 	}
-	q := url.Values{"lonlats": {strings.Join(ll, "|")}, "profile": {profile}, "alternativeidx": {"0"}, "format": {"geojson"}}
+	q := url.Values{"lonlats": {strings.Join(ll, "|")}, "profile": {profile}, "alternativeidx": {"0"}, "format": {"geojson"},
+		"timode": {"2"}} // 2: Abbiegehinweise inkl. Ausfahrt links/rechts
 	req, _ := http.NewRequestWithContext(ctx, "GET", s.cfg.BrouterURL+"/brouter?"+q.Encode(), nil)
 	res, err := httpClient.Do(req)
 	if err != nil {
@@ -140,6 +142,7 @@ func (s *server) calcRoute(ctx context.Context, wps [][2]float64, profile string
 		r.Track = append(r.Track, p)
 	}
 	r.DescendM = descend(r.Track)
+	r.Turns = parseTurns(f.Properties["voicehints"], len(r.Track))
 	return r, nil
 }
 
@@ -267,6 +270,7 @@ func (s *server) routeCalc(w http.ResponseWriter, r *http.Request) {
 		routeErr(w, err)
 		return
 	}
+	res.Turns = withText(res.Turns)
 	writeJSON(w, res)
 }
 
@@ -289,8 +293,11 @@ type savedRoute struct {
 	AscendM   float64      `json:"ascendM"`
 	DescendM  float64      `json:"descendM"`
 	TimeS     int64        `json:"timeS"`
+	Turns     []turn       `json:"turns,omitempty"`
 	Created   int64        `json:"created"`
 	Updated   int64        `json:"updated"`
+
+	turnsKnown bool // false bei Routen von vor den Abbiegehinweisen
 }
 
 func cleanName(n string) string {
@@ -324,18 +331,19 @@ func (s *server) saveRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	wp, _ := json.Marshal(in.Waypoints)
 	tr, _ := json.Marshal(res.Track)
+	tu, _ := json.Marshal(res.Turns)
 	name, now := cleanName(in.Name), nowMs()
 	if id == 0 {
-		x, err := s.db.Exec(`INSERT INTO routes(user_id,name,profile,waypoints,track,distance_m,ascend_m,descend_m,time_s,created,updated)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?)`, uid, name, in.Profile, string(wp), string(tr), res.DistanceM, res.AscendM, res.DescendM, res.TimeS, now, now)
+		x, err := s.db.Exec(`INSERT INTO routes(user_id,name,profile,waypoints,track,turns,distance_m,ascend_m,descend_m,time_s,created,updated)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, uid, name, in.Profile, string(wp), string(tr), string(tu), res.DistanceM, res.AscendM, res.DescendM, res.TimeS, now, now)
 		if err != nil {
 			httpErr(w, err, 500)
 			return
 		}
 		id, _ = x.LastInsertId()
 	} else {
-		x, err := s.db.Exec(`UPDATE routes SET name=?,profile=?,waypoints=?,track=?,distance_m=?,ascend_m=?,descend_m=?,time_s=?,updated=?
-			WHERE id=? AND user_id=?`, name, in.Profile, string(wp), string(tr), res.DistanceM, res.AscendM, res.DescendM, res.TimeS, now, id, uid)
+		x, err := s.db.Exec(`UPDATE routes SET name=?,profile=?,waypoints=?,track=?,turns=?,distance_m=?,ascend_m=?,descend_m=?,time_s=?,updated=?
+			WHERE id=? AND user_id=?`, name, in.Profile, string(wp), string(tr), string(tu), res.DistanceM, res.AscendM, res.DescendM, res.TimeS, now, id, uid)
 		if err != nil {
 			httpErr(w, err, 500)
 			return
@@ -370,15 +378,16 @@ func (s *server) listRoutes(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) loadRoute(r *http.Request) (*savedRoute, error) {
 	var x savedRoute
-	var wp, tr string
-	err := s.db.QueryRow(`SELECT id,name,profile,waypoints,track,distance_m,ascend_m,descend_m,time_s,created,updated
+	var wp, tr, tu string
+	err := s.db.QueryRow(`SELECT id,name,profile,waypoints,track,turns,distance_m,ascend_m,descend_m,time_s,created,updated
 		FROM routes WHERE id=? AND user_id=?`, r.PathValue("id"), currentUser(r).ID).
-		Scan(&x.ID, &x.Name, &x.Profile, &wp, &tr, &x.DistanceM, &x.AscendM, &x.DescendM, &x.TimeS, &x.Created, &x.Updated)
+		Scan(&x.ID, &x.Name, &x.Profile, &wp, &tr, &tu, &x.DistanceM, &x.AscendM, &x.DescendM, &x.TimeS, &x.Created, &x.Updated)
 	if err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(wp), &x.Waypoints)
 	_ = json.Unmarshal([]byte(tr), &x.Track)
+	x.turnsKnown = tu != "" && json.Unmarshal([]byte(tu), &x.Turns) == nil
 	return &x, nil
 }
 
@@ -391,6 +400,7 @@ func (s *server) getRoute(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err, 500)
 		return
 	}
+	x.Turns = withText(x.Turns)
 	writeJSON(w, x)
 }
 
@@ -411,14 +421,32 @@ func (s *server) deleteRoute(w http.ResponseWriter, r *http.Request) {
 const maxGPXPoints = 9000
 
 // simplify reduziert Punkte (Douglas-Peucker), Toleranz steigt bis die Grenze passt.
-func simplify(t [][3]float64, max int) [][3]float64 {
+func simplify(t [][3]float64, max int) [][3]float64 { return simplifyKeep(t, max, nil) }
+
+// simplifyKeep wie simplify, behält aber die Punkte mit den Indizes in force (Abbiegungen
+// sollen genau auf der Linie liegen).
+func simplifyKeep(t [][3]float64, max int, force []int) [][3]float64 {
 	if len(t) <= max {
 		return t
+	}
+	if len(force) > max/2 {
+		force = nil // sonst wäre die Grenze nicht erreichbar
 	}
 	for tol := 2.0; ; tol *= 1.5 {
 		keep := make([]bool, len(t))
 		keep[0], keep[len(t)-1] = true, true
-		dp(t, 0, len(t)-1, tol, keep)
+		for _, i := range force {
+			if i > 0 && i < len(t) {
+				keep[i] = true
+			}
+		}
+		// Douglas-Peucker abschnittsweise zwischen den Pflichtpunkten
+		for i, j := 0, 1; j < len(t); j++ {
+			if keep[j] {
+				dp(t, i, j, tol, keep)
+				i = j
+			}
+		}
 		out := make([][3]float64, 0, max)
 		for i, k := range keep {
 			if k {
@@ -481,6 +509,10 @@ func fileName(n string) string {
 }
 
 // routeGPX: GPX 1.1 als Track mit Höhen – von Garmin, Wahoo, Sigma, Hammerhead … als Strecke importierbar.
+//
+//	?format=          (Standard) Radcomputer: Strecke + Abbiegungen als Wegpunkte, max. 9000 Punkte
+//	?format=osmand    Handy: Route mit Abbiegeanweisungen für die Sprachansage in OsmAnd, volle Strecke
+//	?format=track     nur die Strecke
 func (s *server) routeGPX(w http.ResponseWriter, r *http.Request) {
 	x, err := s.loadRoute(r)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -490,21 +522,67 @@ func (s *server) routeGPX(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err, 500)
 		return
 	}
-	pts := simplify(x.Track, maxGPXPoints)
-	typ := "cycling"
+	format := r.URL.Query().Get("format")
+	if format != "osmand" && format != "track" {
+		format = ""
+	}
+	if format != "track" && !x.turnsKnown {
+		s.addTurns(r.Context(), x)
+	}
+	typ, suffix := "cycling", ""
 	if x.Profile == "hiking-mountain" {
 		typ = "hiking"
 	}
+	if format == "osmand" {
+		suffix = "_OsmAnd"
+	}
 	w.Header().Set("Content-Type", "application/gpx+xml")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.gpx"`, fileName(x.Name)))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s%s.gpx"`, fileName(x.Name), suffix))
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
 	b.WriteString(`<gpx version="1.1" creator="Radspur" xmlns="http://www.topografix.com/GPX/1/1">` + "\n")
 	fmt.Fprintf(&b, "<metadata><name>%s</name><time>%s</time></metadata>\n", xmlEscape(x.Name), time.UnixMilli(x.Updated).UTC().Format(time.RFC3339))
+	pts := x.Track
+	switch format {
+	case "":
+		cues := cueTurns(x.Turns)
+		force := make([]int, len(cues))
+		for i, t := range cues {
+			force[i] = t.Idx
+			q := x.Track[t.Idx]
+			fmt.Fprintf(&b, `<wpt lat="%.6f" lon="%.6f"><ele>%.1f</ele><name>%s</name><desc>%s</desc>`, q[0], q[1], q[2], xmlEscape(turnShort(t)), xmlEscape(turnText(t)))
+			if sym := turnSym(t); sym != "" {
+				fmt.Fprintf(&b, "<sym>%s</sym><type>%s</type>", sym, sym)
+			}
+			b.WriteString("</wpt>\n")
+		}
+		pts = simplifyKeep(x.Track, maxGPXPoints, force)
+	case "osmand":
+		writeOsmandRoute(&b, x.Track, x.Turns, x.TimeS, x.DistanceM)
+	case "track":
+		pts = simplify(x.Track, maxGPXPoints)
+	}
 	fmt.Fprintf(&b, "<trk><name>%s</name><type>%s</type><trkseg>\n", xmlEscape(x.Name), typ)
 	for _, p := range pts {
 		fmt.Fprintf(&b, `<trkpt lat="%.6f" lon="%.6f"><ele>%.1f</ele></trkpt>`+"\n", p[0], p[1], p[2])
 	}
 	b.WriteString("</trkseg></trk></gpx>\n")
 	w.Write([]byte(b.String()))
+}
+
+// addTurns ergänzt bei älteren Routen die Abbiegehinweise: Route mit denselben Punkten neu
+// berechnen und speichern. Ist BRouter nicht erreichbar, bleibt es beim Export ohne Hinweise.
+func (s *server) addTurns(ctx context.Context, x *savedRoute) {
+	res, err := s.calcRoute(ctx, x.Waypoints, x.Profile)
+	if err != nil {
+		log.Printf("Abbiegehinweise für Route %d: %v", x.ID, err)
+		return
+	}
+	tr, _ := json.Marshal(res.Track)
+	tu, _ := json.Marshal(res.Turns)
+	if _, err := s.db.Exec(`UPDATE routes SET track=?,turns=?,distance_m=?,ascend_m=?,descend_m=?,time_s=? WHERE id=?`,
+		string(tr), string(tu), res.DistanceM, res.AscendM, res.DescendM, res.TimeS, x.ID); err != nil {
+		log.Printf("Abbiegehinweise speichern: %v", err)
+	}
+	x.Track, x.Turns, x.DistanceM, x.AscendM, x.DescendM, x.TimeS, x.turnsKnown = res.Track, res.Turns, res.DistanceM, res.AscendM, res.DescendM, res.TimeS, true
 }

@@ -111,8 +111,10 @@
         <input id="rt-name" maxlength="80" placeholder="Name der Route">
         <div class="rt-tools">
           <button type="button" id="rt-save" class="primary">Speichern</button>
-          <button type="button" id="rt-gpx">GPX für Radcomputer</button>
+          <button type="button" id="rt-gpx" title="Strecke mit Abbiegehinweisen als Wegpunkte (Garmin, Wahoo, Sigma …)">GPX für Radcomputer</button>
+          <button type="button" id="rt-osmand" title="Für die Sprachansage am Handy mit der kostenlosen App OsmAnd">GPX für OsmAnd (Sprachansage)</button>
         </div>
+        <p class="muted hint">Der Radcomputer meldet die Abbiegungen (orange Punkte) unterwegs an. Für eine Sprachansage am Handy die OsmAnd-Datei in OsmAnd öffnen und „Navigation starten“.</p>
       </div>
       <h3 class="rt-h">Gespeicherte Routen</h3>
       <div id="rt-list"></div>
