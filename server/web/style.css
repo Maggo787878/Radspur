@@ -1,10 +1,23 @@
+/* Farben: hell (Standard), dunkel per Gerät („Automatisch“) oder fest gewählt (data-theme).
+   Stil „iOS“ per data-style. Eine eigene Buttonfarbe setzt theme.js als --accent direkt am <html>. */
 :root {
   --bg: #f5f6f7; --fg: #1d2125; --muted: #6b7178; --card: #fff; --line: #dcdfe3;
-  --accent: #1f6feb; --danger: #c62828;
+  --accent: #1f6feb; --on-accent: #fff; --danger: #c62828; --fill: transparent; --radius: 6px;
+  color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #15181b; --fg: #e6e8ea; --muted: #9aa1a8; --card: #1f2327; --line: #33393f; --accent: #4c8dff; --danger: #ef5350; }
+  :root:not([data-theme=light]) { --bg: #15181b; --fg: #e6e8ea; --muted: #9aa1a8; --card: #1f2327; --line: #33393f; --accent: #4c8dff; --danger: #ef5350; color-scheme: dark; }
 }
+:root[data-theme=dark] { --bg: #15181b; --fg: #e6e8ea; --muted: #9aa1a8; --card: #1f2327; --line: #33393f; --accent: #4c8dff; --danger: #ef5350; color-scheme: dark; }
+
+:root[data-style=ios] {
+  --bg: #f2f2f7; --fg: #000; --muted: #8a8a8e; --card: #fff; --line: #d1d1d6;
+  --accent: #007aff; --danger: #ff3b30; --fill: rgba(118, 118, 128, .12); --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style=ios]:not([data-theme=light]) { --bg: #000; --fg: #fff; --muted: #98989f; --card: #1c1c1e; --line: #38383a; --accent: #0a84ff; --danger: #ff453a; --fill: rgba(118, 118, 128, .24); }
+}
+:root[data-style=ios][data-theme=dark] { --bg: #000; --fg: #fff; --muted: #98989f; --card: #1c1c1e; --line: #38383a; --accent: #0a84ff; --danger: #ff453a; --fill: rgba(118, 118, 128, .24); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, sans-serif; }
@@ -15,7 +28,7 @@ header .brand { white-space: nowrap; }
 header .by { color: var(--muted); font-size: .85em; }
 button { font: inherit; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
 button:hover { border-color: var(--accent); }
-button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
 button.link { border: none; background: none; color: var(--muted); }
 body:not(.login) { display: flex; flex-direction: column; }
@@ -87,7 +100,7 @@ table.list td.actions-cell button { margin-left: 4px; padding: 4px 8px; font-siz
 .route-panel dl { margin: 0; }
 .rt-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .rt-tools button { padding: 5px 9px; font-size: .9em; }
-button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .rt-save { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
 .rt-h { margin: 8px 0 0; font-size: 1em; }
 #rt-results .hit-item { display: block; width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 6px 4px; font-size: .9em; }
@@ -98,7 +111,7 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .rt-item .rt-main div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-item small { color: var(--muted); }
 .rt-item a, .rt-item button { font-size: .85em; padding: 3px 7px; }
-.wp-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff;
+.wp-icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--on-accent);
   font: 600 12px/1 system-ui, sans-serif; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
 .wp-icon.start { background: #2e7d32; }
 .wp-icon.end { background: #c62828; }
@@ -116,7 +129,7 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { border: none; border-radius: 0; background: var(--card); }
 .seg button + button { border-left: 1px solid var(--line); }
-.seg button.active { background: var(--accent); color: #fff; }
+.seg button.active { background: var(--accent); color: var(--on-accent); }
 .seg.small button { padding: 4px 10px; font-size: .9em; }
 a.button { display: inline-block; padding: 7px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-decoration: none; }
 a.button:hover { border-color: var(--accent); }
@@ -227,4 +240,61 @@ header .brand { display: flex; align-items: center; }
   header .by { font-size: .75em; }
   .tab { flex-direction: column; }
   .panel { width: 100%; border-right: none; border-bottom: 1px solid var(--line); max-height: 45%; }
+}
+
+/* ---------- Einstellungen: Darstellung ---------- */
+.settings { display: grid; gap: 12px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.swatch { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.swatch.sel { box-shadow: 0 0 0 2px var(--fg); }
+.swatch:hover { border-color: var(--card); }
+.swatch.custom { position: relative; overflow: hidden; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
+.swatch.custom input { position: absolute; inset: -8px; width: 46px; height: 46px; opacity: 0; cursor: pointer; border: none; padding: 0; }
+.settings .small-note { margin: 0; }
+.swatch-default { padding: 4px 10px; font-size: .9em; }
+#set-msg { margin: 0; min-height: 1.4em; }
+:root[data-style=ios] .swatch { border-radius: 50%; border: 2px solid var(--card); }
+
+/* ---------- Stil „iOS“ ---------- */
+:root[data-style=ios] body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; letter-spacing: -.01em; }
+:root[data-style=ios] header {
+  background: color-mix(in srgb, var(--card) 78%, transparent); border-bottom: .5px solid var(--line);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); position: relative; z-index: 1000;
+}
+:root[data-style=ios] button, :root[data-style=ios] a.button {
+  border: none; border-radius: var(--radius); background: var(--fill); color: var(--accent); font-weight: 500;
+}
+:root[data-style=ios] button:hover, :root[data-style=ios] a.button:hover { filter: brightness(.96); }
+:root[data-style=ios] button.active, :root[data-style=ios] button.primary { background: var(--accent); color: var(--on-accent); }
+:root[data-style=ios] button.danger { background: var(--danger); color: #fff; }
+:root[data-style=ios] button.link { background: none; color: var(--accent); }
+:root[data-style=ios] select, :root[data-style=ios] input:not([type=range]):not([type=color]):not([type=checkbox]) {
+  border: none; border-radius: var(--radius); background: var(--fill); padding: 8px 10px;
+}
+/* Reiter und Umschalter als Segment-Steuerung */
+:root[data-style=ios] header nav, :root[data-style=ios] .seg {
+  display: inline-flex; flex: 0 1 auto; gap: 0; padding: 2px; border: none; border-radius: 9px; background: var(--fill);
+}
+:root[data-style=ios] header nav { margin-right: auto; }
+:root[data-style=ios] header nav button, :root[data-style=ios] .seg button {
+  background: transparent; color: var(--fg); border-radius: 7px; padding: 5px 12px; font-weight: 500;
+}
+:root[data-style=ios] .seg button + button { border-left: none; }
+:root[data-style=ios] header nav button.active, :root[data-style=ios] .seg button.active {
+  background: var(--card); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .04);
+}
+/* gruppierte Listen: graue Fläche, weiße Karten */
+:root[data-style=ios] .panel { background: var(--bg); border-right: .5px solid var(--line); }
+:root[data-style=ios] .tour, :root[data-style=ios] .rt-item, :root[data-style=ios] .tile, :root[data-style=ios] .panel-card,
+:root[data-style=ios] .add-tour { border: none; border-radius: 12px; background: var(--card); }
+:root[data-style=ios] .tour.sel, :root[data-style=ios] .rt-item.sel { box-shadow: 0 0 0 2px var(--accent); }
+:root[data-style=ios] .rt-save, :root[data-style=ios] .tour-editor { border-top: .5px solid var(--line); }
+:root[data-style=ios] .elev { background: var(--card); border-top: .5px solid var(--line); }
+:root[data-style=ios] #tab-account .col { background: var(--card); border-radius: 14px; padding: 4px 18px 18px; }
+:root[data-style=ios] table.list th, :root[data-style=ios] table.list td { border-bottom: .5px solid var(--line); }
+@media (max-width: 760px) {
+  :root[data-style=ios] header nav { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  :root[data-style=ios] header nav button { flex: 0 0 auto; }
+  :root[data-style=ios] .panel { border-right: none; border-bottom: .5px solid var(--line); }
 }

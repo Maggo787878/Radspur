@@ -6,6 +6,7 @@
 <title>Radspur</title>
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/static/img/icon-192.png">
 <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
@@ -163,6 +164,17 @@
 
   <section id="tab-account" class="tab page" hidden>
     <div class="col">
+      <h2>Darstellung</h2>
+      <div class="settings">
+        <div class="set-row"><span>Farbschema</span>
+          <div class="seg small" id="set-theme"><button type="button" data-v="system">Automatisch</button><button type="button" data-v="light">Hell</button><button type="button" data-v="dark">Dunkel</button></div></div>
+        <div class="set-row"><span>Stil</span>
+          <div class="seg small" id="set-style"><button type="button" data-v="standard">Standard</button><button type="button" data-v="ios">iOS</button></div></div>
+        <div class="set-row"><span>Buttonfarbe</span>
+          <div class="swatches" id="set-accent"></div></div>
+        <p class="muted small-note">„Automatisch“ folgt der Einstellung des Geräts. Gilt für dein Konto auf allen Geräten.</p>
+        <p id="set-msg" class="muted" aria-live="polite"></p>
+      </div>
       <h2>Passwort ändern</h2>
       <form id="pw-form" class="stack">
         <label>Aktuelles Passwort <input type="password" name="current" autocomplete="current-password" required></label>

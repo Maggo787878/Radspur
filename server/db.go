@@ -120,6 +120,7 @@ func migrate(db *sql.DB) error {
 		{"tours", "edited", `ALTER TABLE tours ADD COLUMN edited INTEGER NOT NULL DEFAULT 0`},
 		{"locations", "user_id", `ALTER TABLE locations ADD COLUMN user_id INTEGER`},
 		{"commands", "user_id", `ALTER TABLE commands ADD COLUMN user_id INTEGER`},
+		{"users", "settings", `ALTER TABLE users ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'`},
 		{"routes", "turns", `ALTER TABLE routes ADD COLUMN turns TEXT NOT NULL DEFAULT ''`}, // '' = noch nicht berechnet
 	}
 	for _, a := range add {

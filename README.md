@@ -52,7 +52,7 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 | **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern (Rad, Laufen, Zwift), löschen; **nachbearbeiten**: zuschneiden (Anfang/Ende mit Vorschau auf der Karte), mit verbesserter GPS-Filterung neu berechnen, Werte korrigieren – bearbeitete Touren überschreibt ein erneuter Upload vom Handy nicht; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
 | **Routen** | **Routenplanung**: Orte suchen oder auf die Karte klicken, Punkte ziehen und einfügen; Profile Trekking, Rennrad, Gravel, MTB, „Sicher“, zu Fuß; Distanz, Anstieg, Abstieg, Zeit, Höhenprofil; **Abbiegehinweise** auf der Karte; speichern und als **GPX für den Radcomputer** (Abbiegungen werden angezeigt und gemeldet) oder **für OsmAnd mit Sprachansage** am Handy herunterladen – siehe [Navigation](docs/navigation.md) |
 | **Statistik** | wie in der App, aus allen Touren am Server (inkl. nachgetragener), mit Diagramm und **Excel-Download** |
-| **Konto** | Passwort ändern, angemeldete Handys ansehen und entfernen |
+| **Konto** | **Darstellung**: hell, dunkel oder automatisch nach Gerät, Stil Standard oder **iOS**, Buttonfarbe frei wählbar (gilt fürs Konto auf allen Geräten); Passwort ändern, angemeldete Handys ansehen und entfernen |
 | **Benutzer** | nur Admin: einladen, sperren, Passwort-Link, löschen |
 
 Jeder Benutzer sieht ausschließlich seine eigenen Daten. Auch der Admin sieht keine Positionen, Touren

@@ -22,6 +22,9 @@ const isRun = t => t.type === 'run';
 const pace = (m, s) => { if (!m || !s) return '–'; const spk = Math.round(s / (m / 1000)); return `${Math.floor(spk / 60)}:${String(spk % 60).padStart(2, '0')} /km`; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Linienfarbe auf der Karte = gewählte Buttonfarbe
+const accentColor = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f6feb';
+
 const tiles = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
   referrerPolicy: 'strict-origin-when-cross-origin' // OSM-Kachelserver verlangen einen Referer
@@ -74,7 +77,7 @@ async function refreshHistory() {
   if (trail) { trail.remove(); trail = null; }
   if (!h) return;
   const pts = await api('/api/web/locations?since=' + (Date.now() - h * 3600e3));
-  trail = L.polyline(pts.map(p => [p.lat, p.lon]), { color: '#1f6feb', weight: 3, opacity: .6 }).addTo(phoneMap);
+  trail = L.polyline(pts.map(p => [p.lat, p.lon]), { color: accentColor(), weight: 3, opacity: .6 }).addTo(phoneMap);
 }
 
 const sendCmd = type => api('/api/web/commands', { method: 'POST', body: JSON.stringify({ type }) }).then(refreshPhone).catch(e => alert(e.message));
@@ -488,7 +491,7 @@ function drawRoute() {
   if (rt.turnLayer) { rt.turnLayer.remove(); rt.turnLayer = null; }
   const r = rt.result, st = $('rt-stats');
   if (!r) { st.innerHTML = ''; $('rt-elev').hidden = true; return; }
-  rt.line = L.polyline(r.track.map(p => [p[0], p[1]]), { color: '#1f6feb', weight: 5, opacity: .85 }).addTo(rt.map);
+  rt.line = L.polyline(r.track.map(p => [p[0], p[1]]), { color: accentColor(), weight: 5, opacity: .85 }).addTo(rt.map);
   rt.line.on('click', e => { L.DomEvent.stopPropagation(e); insertWaypoint([e.latlng.lat, e.latlng.lng]); });
   // Route ganz zeigen, wenn sie aus dem sichtbaren Ausschnitt ragt
   if (!rt.map.getBounds().contains(rt.line.getBounds())) rt.map.fitBounds(rt.line.getBounds(), { padding: [30, 30] });
@@ -546,7 +549,7 @@ function drawElevation() {
     tip.textContent = `${(dist[i] / 1000).toFixed(1).replace('.', ',')} km · ${Math.round(eles[i])} m`;
     tip.style.left = Math.min(Math.max(x(dist[i]) + 8, 60), W - 50) + 'px'; tip.hidden = false;
     const ll = [r.track[i][0], r.track[i][1]];
-    if (!rt.hover) rt.hover = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#1f6feb', fillOpacity: 1 }).addTo(rt.map);
+    if (!rt.hover) rt.hover = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: accentColor(), fillOpacity: 1 }).addTo(rt.map);
     else rt.hover.setLatLng(ll);
   };
   const leave = () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; if (rt.hover) { rt.hover.remove(); rt.hover = null; } };
@@ -741,3 +744,67 @@ function openTourEditor(t) {
     catch (e) { msg(e.message.trim(), true); }
   };
 }
+
+// ---------- Einstellungen: Darstellung ----------
+const ui = { s: { theme: 'system', style: 'standard', accent: '' }, timer: null };
+const ACCENTS = [['#1f6feb', 'Blau'], ['#3537c4', 'Radspur-Indigo'], ['#7048e8', 'Lila'], ['#d6336c', 'Pink'],
+  ['#e8590c', 'Orange'], ['#2f9e44', 'Grün'], ['#0c8599', 'Türkis'], ['#495057', 'Grau']];
+
+function renderSettings() {
+  const s = ui.s;
+  document.querySelectorAll('#set-theme button').forEach(b => b.classList.toggle('active', b.dataset.v === s.theme));
+  document.querySelectorAll('#set-style button').forEach(b => b.classList.toggle('active', b.dataset.v === s.style));
+  const box = document.getElementById('set-accent');
+  if (!box.children.length) {
+    const def = document.createElement('button');
+    def.type = 'button'; def.className = 'swatch-default'; def.dataset.c = ''; def.textContent = 'Standard';
+    def.title = 'Farbe des gewählten Stils';
+    def.onclick = () => setUI({ accent: '' });
+    box.append(def);
+    for (const [c, name] of ACCENTS) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'swatch'; b.dataset.c = c; b.title = name; b.setAttribute('aria-label', name);
+      b.style.background = c;
+      box.append(b);
+    }
+    const custom = document.createElement('label');
+    custom.className = 'swatch custom'; custom.title = 'Eigene Farbe';
+    custom.innerHTML = '<input type="color" id="set-accent-custom" aria-label="Eigene Farbe">';
+    box.append(custom);
+    box.querySelectorAll('button.swatch').forEach(b => b.onclick = () => setUI({ accent: b.dataset.c }));
+    const inp = custom.querySelector('input');
+    inp.oninput = () => setUI({ accent: inp.value.toLowerCase() }, false);   // Vorschau beim Ziehen
+    inp.onchange = () => setUI({ accent: inp.value.toLowerCase() });
+  }
+  const preset = ACCENTS.some(([c]) => c === s.accent) || !s.accent;
+  box.querySelectorAll('button.swatch').forEach(b => b.classList.toggle('sel', b.dataset.c === s.accent));
+  box.querySelector('.swatch-default').classList.toggle('active', !s.accent);
+  const custom = box.querySelector('.swatch.custom');
+  custom.classList.toggle('sel', !preset);
+  if (!preset) { custom.style.background = s.accent; custom.querySelector('input').value = s.accent; }
+  else { custom.style.background = ''; custom.querySelector('input').value = s.accent || accentColor(); }
+}
+
+function setUI(change, save = true) {
+  ui.s = { ...ui.s, ...change };
+  window.radspurUI.save(ui.s);
+  renderSettings();
+  // vorhandene Kartenlinien umfärben
+  const c = accentColor();
+  if (typeof rt !== 'undefined' && rt.line) rt.line.setStyle({ color: c });
+  if (typeof trail !== 'undefined' && trail) trail.setStyle({ color: c });
+  if (!save) return;
+  clearTimeout(ui.timer);
+  ui.timer = setTimeout(async () => {
+    const msg = document.getElementById('set-msg');
+    try { ui.s = await api('/api/web/me/settings', { method: 'PUT', body: JSON.stringify(ui.s) }); msg.textContent = 'Gespeichert.'; msg.className = 'muted'; }
+    catch (e) { msg.textContent = 'Nicht gespeichert: ' + e.message; msg.className = 'error'; }
+    setTimeout(() => { if (msg.textContent === 'Gespeichert.') msg.textContent = ''; }, 2000);
+  }, 300);
+}
+
+document.querySelectorAll('#set-theme button').forEach(b => b.onclick = () => setUI({ theme: b.dataset.v }));
+document.querySelectorAll('#set-style button').forEach(b => b.onclick = () => setUI({ style: b.dataset.v }));
+renderSettings();
+// Stand vom Server übernehmen (gilt auf allen Geräten), Kopie im Browser für den nächsten Seitenaufruf
+api('/api/web/me/settings').then(s => { ui.s = s; window.radspurUI.save(s); renderSettings(); }).catch(() => {});

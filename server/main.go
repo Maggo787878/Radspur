@@ -177,6 +177,8 @@ func (s *server) routes() http.Handler {
 	// Eigene Daten (Sitzung)
 	mux.Handle("GET /api/web/me", s.web(s.me))
 	mux.Handle("POST /api/web/me/password", s.web(s.changePassword))
+	mux.Handle("GET /api/web/me/settings", s.web(s.getSettings))
+	mux.Handle("PUT /api/web/me/settings", s.web(s.putSettings))
 	mux.Handle("GET /api/web/me/devices", s.web(s.listDevices))
 	mux.Handle("DELETE /api/web/me/devices/{id}", s.web(s.deleteDevice))
 	mux.Handle("GET /api/web/status", s.web(s.status))
