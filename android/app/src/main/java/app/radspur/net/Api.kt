@@ -28,6 +28,41 @@ data class RemoteTour(
 
 data class SyncPage(val now: Long, val tours: List<RemoteTour>, val next: String, val deleted: List<String>)
 
+/** Routenplanung: Ort aus der Suche bzw. Punkt der Route. */
+data class Place(val name: String, val lat: Double, val lon: Double)
+
+data class RouteProfile(val id: String, val label: String)
+
+/** Abbiegehinweis: Index im Streckenverlauf, BRouter-Kürzel und deutsche Ansage. */
+data class RouteTurn(val index: Int, val cmd: String, val text: String)
+
+data class PlannedRoute(
+    val track: List<Pair<Double, Double>>, val distanceM: Double, val ascendM: Double, val descendM: Double,
+    val timeS: Long, val turns: List<RouteTurn>,
+) {
+    /** Abbiegungen, die angezeigt werden („Geradeaus“ und Luftlinie nicht). */
+    val cues get() = turns.filter { it.cmd != "C" && it.cmd != "BL" && it.index in track.indices }
+
+    companion object {
+        fun parse(json: String): PlannedRoute {
+            val o = JSONObject(json)
+            val tr = o.getJSONArray("track")
+            val turns = o.optJSONArray("turns") ?: JSONArray()
+            return PlannedRoute(
+                (0 until tr.length()).map { tr.getJSONArray(it).let { p -> p.getDouble(0) to p.getDouble(1) } },
+                o.getDouble("distanceM"), o.optDouble("ascendM", 0.0), o.optDouble("descendM", 0.0), o.optLong("timeS"),
+                (0 until turns.length()).map { turns.getJSONObject(it).let { t -> RouteTurn(t.getInt("i"), t.getString("cmd"), t.optString("text")) } },
+            )
+        }
+    }
+}
+
+/** Standard-Profile, falls der Server (noch) keine liefert – gleiche wie in der Weboberfläche. */
+val defaultRouteProfiles = listOf(
+    RouteProfile("trekking", "Trekking-/Tourenrad"), RouteProfile("fastbike", "Rennrad"), RouteProfile("gravel", "Gravel"),
+    RouteProfile("mtb", "Mountainbike"), RouteProfile("safety", "Sicher (wenig Verkehr)"), RouteProfile("hiking-mountain", "Zu Fuß / Laufen"),
+)
+
 /** HTTP-Fehler mit Statuscode (z. B. 401 → abgemeldet). */
 class HttpException(val code: Int, message: String) : IOException(message)
 
@@ -163,6 +198,34 @@ class Api(private val baseUrl: () -> String, private val token: () -> String) {
     suspend fun ack(id: Long) {
         post("/api/device/commands/$id/ack", "{}")
     }
+
+    // ---------- Routenplanung (Berechnung am Server mit BRouter) ----------
+
+    suspend fun routeProfiles(): List<RouteProfile> {
+        val a = JSONArray(request("GET", "/api/device/route-profiles"))
+        return (0 until a.length()).map { a.getJSONObject(it).let { p -> RouteProfile(p.getString("id"), p.getString("label")) } }
+    }
+
+    suspend fun geocode(q: String): List<Place> {
+        val a = JSONArray(request("GET", "/api/device/geocode?q=" + java.net.URLEncoder.encode(q, "UTF-8")))
+        return (0 until a.length()).map { a.getJSONObject(it).let { p -> Place(p.getString("name"), p.getDouble("lat"), p.getDouble("lon")) } }
+    }
+
+    private fun routeBody(name: String, profile: String, points: List<Place>) = JSONObject().apply {
+        put("name", name); put("profile", profile)
+        put("waypoints", JSONArray().apply { points.forEach { put(JSONArray().put(it.lat).put(it.lon)) } })
+    }.toString()
+
+    suspend fun routeCalc(profile: String, points: List<Place>): PlannedRoute =
+        PlannedRoute.parse(post("/api/device/route-calc", routeBody("", profile, points)))
+
+    /** GPX zum Teilen, ohne zu speichern; format "osmand" (Sprachansage) oder "" (Radcomputer). */
+    suspend fun routeGpx(name: String, profile: String, points: List<Place>, format: String): String =
+        post("/api/device/route-gpx" + if (format.isEmpty()) "" else "?format=$format", routeBody(name, profile, points))
+
+    /** Speichert die Route am Server (erscheint in der Weboberfläche unter Routen). */
+    suspend fun saveRoute(name: String, profile: String, points: List<Place>): Long =
+        JSONObject(post("/api/device/routes", routeBody(name, profile, points))).getLong("id")
 
     suspend fun uploadTour(t: Tour, points: List<TrackPoint>) {
         val pts = JSONArray()

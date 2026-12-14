@@ -165,6 +165,12 @@ func (s *server) routes() http.Handler {
 	mux.Handle("GET /api/device/sync", s.device(s.deviceSync))
 	mux.Handle("GET /api/device/tours/{clientId}/points", s.device(s.devicePoints))
 	mux.Handle("DELETE /api/device/tours/{clientId}", s.device(s.deviceDeleteTour))
+	// Routenplanung in der App (gleiche Berechnung wie in der Weboberfläche)
+	mux.Handle("GET /api/device/route-profiles", s.device(s.listProfiles))
+	mux.Handle("GET /api/device/geocode", s.device(s.geocode))
+	mux.Handle("POST /api/device/route-calc", s.device(s.routeCalc))
+	mux.Handle("POST /api/device/route-gpx", s.device(s.routeGPXDirect))
+	mux.Handle("POST /api/device/routes", s.device(s.saveRoute))
 
 	// Anmeldung, Einladung
 	mux.HandleFunc("GET /login", page("login.html"))

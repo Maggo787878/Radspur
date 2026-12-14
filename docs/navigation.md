@@ -14,6 +14,24 @@ Es gibt zwei Downloads:
 
 Die Wahl spielt erst beim Herunterladen eine Rolle; gespeichert wird die Route einmal.
 
+## Schnell in der App planen
+
+Am Startbildschirm der App gibt es neben **Rad** und **Laufen** den Reiter **Route**:
+
+1. **Start** ist automatisch dein Standort (Symbol ⌖ holt ihn neu). Für einen anderen Start den Ort
+   eintippen und auf der Tastatur „Suchen“ drücken.
+2. **Ziel** eintippen und suchen – oder einfach **auf die Karte tippen**.
+3. **Profil** wählen (Trekking, Rennrad, Gravel, MTB, Sicher, zu Fuß). Die Route wird sofort berechnet
+   und mit den Abbiegungen auf der Karte gezeigt; ⇅ tauscht Start und Ziel.
+4. Dann:
+   - **In OsmAnd öffnen** → Sprachansage am Handy (ist OsmAnd nicht installiert, bietet die App den
+     Play Store an),
+   - **GPX teilen** → an Garmin Connect, die Wahoo-App usw. (GPX mit Abbiegepunkten),
+   - **Am Server speichern** → erscheint in der Weboberfläche unter Routen.
+
+Die Berechnung läuft am eigenen Server (BRouter); das Handy braucht dafür Netz und muss in den
+Einstellungen angemeldet sein. Für Routen mit Zwischenzielen die Weboberfläche verwenden.
+
 ## Radcomputer
 
 1. Route speichern, **GPX für Radcomputer** herunterladen.

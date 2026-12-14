@@ -38,6 +38,9 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 - **Abgleich in beide Richtungen** mit dem Server: neue Touren gehen hoch, im Web nachgetragene oder
   bearbeitete Touren kommen aufs Handy, Löschen wirkt überall (Handy, Web, weitere Handys desselben Kontos);
   automatisch beim Start, alle 6 Stunden und beim Herunterziehen der Tourenliste
+- **Route planen** (dritter Reiter am Startbildschirm): Ziel suchen oder auf die Karte tippen, Start ist der
+  eigene Standort; Profile wie im Web (Trekking, Rennrad, Gravel, MTB, Sicher, zu Fuß); Distanz, Anstieg, Zeit;
+  **In OsmAnd öffnen** (Sprachansage), **GPX teilen** (an die App des Radcomputers) oder am Server speichern
 - **Touren nachtragen** – von Hand (Standard) oder per GPX-Datei, Sportarten Rad, Laufen und **Zwift**
 - **Statistik**: Woche, Monat, Jahr, gesamt, Diagramm 12 Wochen/Monate, Durchschnitte, Rekorde,
   **Excel-Export**
@@ -330,6 +333,7 @@ cd android && ./gradlew recordPaparazziDebug
 | GET | `/api/device/sync?since=&cursor=` | geänderte Touren seit `since` (ohne Punkte, seitenweise) und gelöschte `clientId`s |
 | GET | `/api/device/tours/{clientId}/points` | Streckenpunkte einer Tour |
 | DELETE | `/api/device/tours/{clientId}` | Tour löschen (auch in der Weboberfläche) |
+| GET/POST | `/api/device/route-profiles`, `/geocode`, `/route-calc`, `/route-gpx`, `/routes` | Routenplanung in der App (wie im Web) |
 
 **Weboberfläche** (Session-Cookie; ändernde Anfragen mit Header `X-Radspur: 1`): `/api/web/status`,
 `/locations`, `/commands`, `/tours` (inkl. `/tours/manual`, `/tours/import-gpx`, `PATCH /tours/{id}`),

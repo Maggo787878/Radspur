@@ -3,6 +3,8 @@ package app.radspur.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +26,7 @@ fun RecordScreen() {
     val ctx = LocalContext.current
     val s by TrackingService.state.collectAsStateWithLifecycle()
     var sport by rememberSaveable { mutableStateOf(Sport.BIKE) }
+    var routeTab by rememberSaveable { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
     var permDenied by remember { mutableStateOf(false) }
 
@@ -31,10 +34,17 @@ fun RecordScreen() {
         if (Perms.location(ctx)) TrackingService.send(ctx, TrackingService.ACTION_START, sport) else permDenied = true
     }
 
+    // Reiter „Route“: Schnellplanung (nur solange nicht aufgezeichnet wird)
+    if (routeTab && s.status == TrackStatus.IDLE) {
+        RoutePanel(tabs = { ModeTabs(null, { sport = it; routeTab = false }, {}) })
+        return
+    }
+
     RecordContent(
         state = s,
         selectedSport = sport,
         onSelectSport = { sport = it },
+        onSelectRoute = { routeTab = true },
         permDenied = permDenied,
         onStart = { launcher.launch(Perms.foreground) },
         onPause = { TrackingService.send(ctx, TrackingService.ACTION_PAUSE) },
@@ -66,6 +76,7 @@ fun RecordContent(
     onResume: () -> Unit,
     onStop: () -> Unit,
     map: @Composable (Modifier) -> Unit,
+    onSelectRoute: () -> Unit = {},
 ) {
     val idle = state.status == TrackStatus.IDLE
     val sport = if (idle) selectedSport else state.sport
@@ -75,19 +86,7 @@ fun RecordContent(
         map(Modifier.weight(1f).fillMaxWidth())
 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (idle) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val recordable = Sport.entries.filter { it.recordable }
-                    recordable.forEachIndexed { i, sp ->
-                        SegmentedButton(
-                            selected = sp == selectedSport,
-                            onClick = { onSelectSport(sp) },
-                            shape = SegmentedButtonDefaults.itemShape(i, recordable.size),
-                            icon = { Icon(sp.icon, null) },
-                        ) { Text(sp.label) }
-                    }
-                }
-            }
+            if (idle) ModeTabs(selectedSport, onSelectSport, onSelectRoute)
 
             // displayMedium bringt eine zur Schriftgröße passende Zeilenhöhe mit;
             // eine bloße fontSize erbt die Zeilenhöhe des Fließtexts und wird oben abgeschnitten.
@@ -142,5 +141,28 @@ fun RecordContent(
                 }
             }
         }
+    }
+}
+
+/** Reiter des Startbildschirms: Rad, Laufen (aufzeichnen) und Route (planen). selected = null → Route. */
+@Composable
+fun ModeTabs(selected: Sport?, onSelectSport: (Sport) -> Unit, onSelectRoute: () -> Unit) {
+    val recordable = Sport.entries.filter { it.recordable }
+    val n = recordable.size + 1
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        recordable.forEachIndexed { i, sp ->
+            SegmentedButton(
+                selected = sp == selected,
+                onClick = { onSelectSport(sp) },
+                shape = SegmentedButtonDefaults.itemShape(i, n),
+                icon = { Icon(sp.icon, null) },
+            ) { Text(sp.label, maxLines = 1) }
+        }
+        SegmentedButton(
+            selected = selected == null,
+            onClick = onSelectRoute,
+            shape = SegmentedButtonDefaults.itemShape(n - 1, n),
+            icon = { Icon(Icons.Filled.Route, null) },
+        ) { Text("Route", maxLines = 1) }
     }
 }

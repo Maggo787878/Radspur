@@ -22,6 +22,7 @@ import java.nio.file.Files
  */
 class ServerSyncIntegrationTest {
     private var proc: Process? = null
+    private var brouter: ServerSocket? = null
     private lateinit var base: String
     private val pw = "admin-pass-123"
     private var cookie = ""
@@ -29,18 +30,35 @@ class ServerSyncIntegrationTest {
     @Before fun start() {
         val bin = System.getenv("RADSPUR_SERVER_BIN")
         assumeTrue("RADSPUR_SERVER_BIN nicht gesetzt – Integrationstest übersprungen", bin != null && File(bin).canExecute())
+        // BRouter-Ersatz: liefert die echte, aufgezeichnete Antwort Salzburg → Hallein
+        val fixture = File("../../server/testdata/brouter_turns.geojson").takeIf { it.exists() } ?: File("../server/testdata/brouter_turns.geojson")
+        val body = fixture.readBytes()
+        val bs = ServerSocket(0, 50, java.net.InetAddress.getLoopbackAddress()).also { brouter = it }
+        Thread {
+            while (!bs.isClosed) runCatching {
+                bs.accept().use { c ->
+                    val r = c.getInputStream().bufferedReader()
+                    while (r.readLine()?.isNotEmpty() == true) { /* Anfrage überspringen */ }
+                    c.getOutputStream().apply {
+                        write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        write(body); flush()
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
         val port = ServerSocket(0).use { it.localPort }
         val dir = Files.createTempDirectory("radspur").toFile()
         base = "http://127.0.0.1:$port"
         proc = ProcessBuilder(bin).apply {
-            environment().putAll(mapOf("ADMIN_PASSWORD" to pw, "DB_PATH" to "$dir/t.db", "LISTEN" to "127.0.0.1:$port", "SECURE_COOKIE" to "false"))
+            environment().putAll(mapOf("ADMIN_PASSWORD" to pw, "DB_PATH" to "$dir/t.db", "LISTEN" to "127.0.0.1:$port", "SECURE_COOKIE" to "false",
+                "BROUTER_URL" to "http://127.0.0.1:${bs.localPort}"))
             redirectErrorStream(true); redirectOutput(File(dir, "server.log"))
         }.start()
         repeat(50) { if (runCatching { (URL("$base/healthz").openConnection() as HttpURLConnection).responseCode == 200 }.getOrDefault(false)) return; Thread.sleep(100) }
         fail("Server startet nicht")
     }
 
-    @After fun stop() { proc?.destroy() }
+    @After fun stop() { proc?.destroy(); brouter?.close() }
 
     // --- Weboberfläche (Session-Cookie) ---
     private fun web(method: String, path: String, body: String? = null): String {
@@ -115,5 +133,28 @@ class ServerSyncIntegrationTest {
         sync(a); sync(b)
         assertTrue("manual-app" in webTours())
         assertNotNull(runBlocking { b.first.byClientId("manual-app") })
+    }
+
+    @Test fun routePlanningFromApp() {
+        val api = phone("Handy A").third
+        val salzburg = app.radspur.net.Place("Salzburg", 47.8095, 13.0437)
+        val hallein = app.radspur.net.Place("Hallein", 47.6830, 13.0970)
+        runBlocking {
+            val profiles = api.routeProfiles()
+            assertEquals(app.radspur.net.defaultRouteProfiles, profiles) // App-Standard = Server
+            val r = api.routeCalc("gravel", listOf(salzburg, hallein))
+            assertEquals(366, r.track.size)
+            assertEquals(16950.0, r.distanceM, 0.1)
+            assertEquals(32, r.cues.size)
+            assertEquals("Scharf links abbiegen", r.cues.first().text)
+            assertEquals(47.8095, r.track.first().first, 0.001)
+            val osm = api.routeGpx("Nach Hallein", "gravel", listOf(salzburg, hallein), "osmand")
+            assertTrue(osm.contains("<turn>RNDB3</turn>") && osm.contains("<desc>Im Kreisverkehr 3. Ausfahrt nehmen</desc>"))
+            val bike = api.routeGpx("Nach Hallein", "gravel", listOf(salzburg, hallein), "")
+            assertEquals(32, Regex("<wpt ").findAll(bike).count())
+            api.saveRoute("Nach Hallein", "gravel", listOf(salzburg, hallein))
+        }
+        webLogin()
+        assertTrue(web("GET", "/api/web/routes").contains("Nach Hallein"))
     }
 }

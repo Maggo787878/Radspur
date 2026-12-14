@@ -13,6 +13,12 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- OsmAnd erkennen, um geplante Routen direkt dort zu öffnen (Sprachansage) -->
+    <queries>
+        <package android:name="net.osmand" />
+        <package android:name="net.osmand.plus" />
+    </queries>
+
     <application
         android:name=".RadspurApp"
         android:allowBackup="false"

@@ -33,6 +33,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("fast_checks_left", 0)
         set(v) = sp.edit().putInt("fast_checks_left", v).apply()
 
+    /** Zuletzt gewähltes Profil der Routenplanung. */
+    var routeProfile: String
+        get() = sp.getString("route_profile", "trekking") ?: "trekking"
+        set(v) = sp.edit().putString("route_profile", v).apply()
+
     /** Version der zuletzt ausgeführten Touren-Nachberechnung. */
     var recalcVersion: Int
         get() = sp.getInt("recalc_version", 0)

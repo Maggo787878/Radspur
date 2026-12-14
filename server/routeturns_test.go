@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"net/http"
@@ -224,5 +225,61 @@ func TestParseTurnsRobust(t *testing.T) {
 	}
 	if parseTurns(nil, 10) == nil {
 		t.Error("nil statt leerer Liste")
+	}
+}
+
+// Routenplanung aus der App: berechnen, als GPX teilen (ohne Speichern), speichern → im Web sichtbar.
+func TestDeviceRoutePlanning(t *testing.T) {
+	cfg := testConfig(filepath.Join(t.TempDir(), "t.db"))
+	cfg.BrouterURL = realBrouter(t, nil).URL
+	_, ts := startServer(t, cfg)
+	admin := newBrowser(t, ts)
+	admin.login("admin", adminPW)
+	inviteUser(t, ts, admin, "anna", "anna-pass-123")
+	anna := newBrowser(t, ts)
+	anna.login("anna", "anna-pass-123")
+	mobile, _ := deviceLogin(t, ts, "anna", "anna-pass-123")
+
+	var profiles []map[string]string
+	if c := mobile.get("/api/device/route-profiles", &profiles); c != 200 || len(profiles) < 5 {
+		t.Fatalf("Profile: %d %v", c, profiles)
+	}
+	c, body := mobile.do("/api/device/route-calc", routeIn{Profile: "gravel", Waypoints: salzburgHallein})
+	var calc routeResult
+	_ = json.Unmarshal([]byte(body), &calc)
+	if c != 200 || len(calc.Turns) != 34 || calc.Turns[0].Text == "" || len(calc.Track) != 366 {
+		t.Fatalf("Berechnung: %d, %d Hinweise", c, len(calc.Turns))
+	}
+	c, body = mobile.do("/api/device/route-gpx?format=osmand", routeIn{Name: "Nach Hallein", Profile: "gravel", Waypoints: salzburgHallein})
+	if d := parseGPXDoc(t, body); c != 200 || len(d.Rte) != 36 || len(d.Trk) != 366 {
+		t.Errorf("OsmAnd-GPX: %d, %d Routenpunkte", c, len(d.Rte))
+	}
+	c, body = mobile.do("/api/device/route-gpx", routeIn{Name: "Nach Hallein", Profile: "gravel", Waypoints: salzburgHallein})
+	if d := parseGPXDoc(t, body); c != 200 || len(d.Wpts) != 32 {
+		t.Errorf("Radcomputer-GPX: %d, %d Wegpunkte", c, len(d.Wpts))
+	}
+	var list []savedRoute
+	anna.json("GET", "/api/web/routes", nil, &list)
+	if len(list) != 0 {
+		t.Fatalf("Teilen hat gespeichert: %d Routen", len(list))
+	}
+	c, body = mobile.do("/api/device/routes", routeIn{Name: "Nach Hallein", Profile: "gravel", Waypoints: salzburgHallein})
+	if c != 200 || !strings.Contains(body, `"id"`) {
+		t.Fatalf("Speichern: %d %s", c, body)
+	}
+	anna.json("GET", "/api/web/routes", nil, &list)
+	if len(list) != 1 || list[0].Name != "Nach Hallein" || list[0].Profile != "gravel" {
+		t.Errorf("im Web: %+v", list)
+	}
+	admin.json("GET", "/api/web/routes", nil, &list)
+	if len(list) != 0 {
+		t.Error("Route bei anderem Benutzer sichtbar")
+	}
+	// ohne Token
+	if c, _ := (&phone{t: t, base: ts.URL, token: "falsch"}).do("/api/device/route-calc", routeIn{}); c != 401 {
+		t.Errorf("ohne Token: %d", c)
+	}
+	if c, _ := mobile.do("/api/device/route-calc", routeIn{Profile: "car-fast", Waypoints: salzburgHallein}); c != 422 {
+		t.Errorf("falsches Profil: %d", c)
 	}
 }

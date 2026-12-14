@@ -529,6 +529,11 @@ func (s *server) routeGPX(w http.ResponseWriter, r *http.Request) {
 	if format != "track" && !x.turnsKnown {
 		s.addTurns(r.Context(), x)
 	}
+	writeRouteGPX(w, x, format)
+}
+
+// writeRouteGPX schreibt die Route als GPX (format: "" Radcomputer, "osmand", "track").
+func writeRouteGPX(w http.ResponseWriter, x *savedRoute, format string) {
 	typ, suffix := "cycling", ""
 	if x.Profile == "hiking-mountain" {
 		typ = "hiking"
@@ -585,4 +590,26 @@ func (s *server) addTurns(ctx context.Context, x *savedRoute) {
 		log.Printf("Abbiegehinweise speichern: %v", err)
 	}
 	x.Track, x.Turns, x.DistanceM, x.AscendM, x.DescendM, x.TimeS, x.turnsKnown = res.Track, res.Turns, res.DistanceM, res.AscendM, res.DescendM, res.TimeS, true
+}
+
+// routeGPXDirect (App): Route berechnen und gleich als GPX liefern, ohne sie zu speichern –
+// zum Teilen an OsmAnd oder die App des Radcomputers.
+func (s *server) routeGPXDirect(w http.ResponseWriter, r *http.Request) {
+	var in routeIn
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		httpErr(w, err, http.StatusBadRequest)
+		return
+	}
+	res, err := s.calcRoute(r.Context(), in.Waypoints, in.Profile)
+	if err != nil {
+		routeErr(w, err)
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format != "osmand" && format != "track" {
+		format = ""
+	}
+	writeRouteGPX(w, &savedRoute{Name: cleanName(in.Name), Profile: in.Profile, Waypoints: in.Waypoints, Track: res.Track,
+		Turns: res.Turns, DistanceM: res.DistanceM, AscendM: res.AscendM, DescendM: res.DescendM, TimeS: res.TimeS,
+		Updated: nowMs(), turnsKnown: true}, format)
 }
