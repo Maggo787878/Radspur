@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.*
@@ -83,6 +84,7 @@ data class RouteUi(
     val message: String? = null, val error: Boolean = false,
     val hits: List<Place> = emptyList(), val hitsFor: RouteField? = null,
     val configured: Boolean = true,
+    val voice: Boolean = true,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +102,8 @@ fun RouteContent(
     onSave: () -> Unit = {},
     onOsmand: () -> Unit = {},
     onShare: () -> Unit = {},
+    onGo: () -> Unit = {},
+    onVoice: (Boolean) -> Unit = {},
 ) {
     // Formular bekommt bis zu zwei Drittel der Höhe (scrollt bei Bedarf), die Karte den Rest – mindestens ein Drittel.
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -158,11 +162,18 @@ fun RouteContent(
                     )
                 )
                 Text(
-                    "${r.cues.size} Abbiegehinweise – für die Sprachansage in OsmAnd öffnen, oder als GPX an die App deines Radcomputers senden.",
+                    "${r.cues.size} Abbiegehinweise. „Mit Route losfahren“ startet die Aufzeichnung, zeigt die Route und sagt die Abbiegungen an.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Button(onGo, Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Icon(Icons.Filled.Navigation, null); Spacer(Modifier.width(8.dp)); Text("Mit Route losfahren")
+                }
+                Row(Modifier.fillMaxWidth().clickable { onVoice(!ui.voice) }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sprachansage der Abbiegungen", Modifier.weight(1f))
+                    Switch(ui.voice, onVoice)
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onOsmand, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("In OsmAnd öffnen", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(onOsmand, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("In OsmAnd öffnen", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(onShare, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("GPX teilen", maxLines = 1) }
                 }
                 OutlinedButton(onSave, Modifier.fillMaxWidth()) { Text("Am Server speichern (Weboberfläche → Routen)") }
@@ -203,7 +214,7 @@ private fun PlaceField(
 
 /** Verdrahtet die Oberfläche mit Server, Standort und Teilen. */
 @Composable
-fun RoutePanel(tabs: @Composable () -> Unit) {
+fun RoutePanel(tabs: @Composable () -> Unit, onGo: (app.radspur.data.Sport) -> Unit = {}) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs(ctx) }
     val api = remember { Api(prefs) }
@@ -211,6 +222,7 @@ fun RoutePanel(tabs: @Composable () -> Unit) {
     val p = RoutePlanner
     var profile by remember { mutableStateOf(prefs.routeProfile) }
     var noOsmand by remember { mutableStateOf(false) }
+    var voice by remember { mutableStateOf(prefs.routeVoice) }
 
     fun fail(e: Exception) { p.message = e.message ?: "Fehler"; p.error = true }
 
@@ -257,7 +269,7 @@ fun RoutePanel(tabs: @Composable () -> Unit) {
     }
 
     RouteContent(
-        ui = RouteUi(p.startText, p.destText, profile, p.profiles, p.route, p.busy, p.message, p.error, p.hits, p.hitsFor, prefs.configured),
+        ui = RouteUi(p.startText, p.destText, profile, p.profiles, p.route, p.busy, p.message, p.error, p.hits, p.hitsFor, prefs.configured, voice),
         tabs = tabs,
         map = { RouteMap(p.start, p.dest, p.route, it) { lat, lon ->
             val pt = Place("Punkt auf der Karte", lat, lon)
@@ -296,6 +308,14 @@ fun RoutePanel(tabs: @Composable () -> Unit) {
         },
         onOsmand = { withGpx("osmand") { if (!openInOsmand(ctx, it)) noOsmand = true } },
         onShare = { withGpx("") { shareGpx(ctx, it) } },
+        onVoice = { voice = it; prefs.routeVoice = it },
+        onGo = {
+            val r = p.route
+            if (r != null) {
+                app.radspur.tracking.ActiveRoute.start(ctx, app.radspur.tracking.GuidedRoute(p.routeName(), r, voice))
+                onGo(if (profile == "hiking-mountain") app.radspur.data.Sport.RUN else app.radspur.data.Sport.BIKE)
+            }
+        },
     )
 
     if (noOsmand) AlertDialog(

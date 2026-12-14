@@ -4,7 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,7 +18,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.radspur.data.Sport
+import app.radspur.tracking.ActiveRoute
+import app.radspur.tracking.GuideState
+import app.radspur.tracking.GuidedRoute
 import app.radspur.tracking.LiveTrack
+import app.radspur.tracking.RouteGuide
 import app.radspur.tracking.TrackStatus
 import app.radspur.tracking.TrackingService
 import app.radspur.tracking.formatDuration
@@ -25,6 +31,8 @@ import app.radspur.tracking.formatDuration
 fun RecordScreen() {
     val ctx = LocalContext.current
     val s by TrackingService.state.collectAsStateWithLifecycle()
+    val guided by ActiveRoute.route.collectAsStateWithLifecycle()
+    val guide by ActiveRoute.guide.collectAsStateWithLifecycle()
     var sport by rememberSaveable { mutableStateOf(Sport.BIKE) }
     var routeTab by rememberSaveable { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
@@ -36,7 +44,10 @@ fun RecordScreen() {
 
     // Reiter „Route“: Schnellplanung (nur solange nicht aufgezeichnet wird)
     if (routeTab && s.status == TrackStatus.IDLE) {
-        RoutePanel(tabs = { ModeTabs(null, { sport = it; routeTab = false }, {}) })
+        RoutePanel(
+            tabs = { ModeTabs(null, { sport = it; routeTab = false }, {}) },
+            onGo = { sp -> sport = sp; routeTab = false; launcher.launch(Perms.foreground) },
+        )
         return
     }
 
@@ -50,7 +61,11 @@ fun RecordScreen() {
         onPause = { TrackingService.send(ctx, TrackingService.ACTION_PAUSE) },
         onResume = { TrackingService.send(ctx, TrackingService.ACTION_RESUME) },
         onStop = { confirmStop = true },
-        map = { OsmMap(s.path, follow = true, modifier = it) },
+        map = { OsmMap(s.path, follow = true, modifier = it, planned = guided?.route?.track.orEmpty()) },
+        guided = guided,
+        guide = guide,
+        onToggleVoice = { guided?.let { g -> ActiveRoute.setVoice(ctx, !g.voice) } },
+        onEndRoute = { ActiveRoute.clear(ctx) },
     )
 
     if (confirmStop) AlertDialog(
@@ -77,6 +92,10 @@ fun RecordContent(
     onStop: () -> Unit,
     map: @Composable (Modifier) -> Unit,
     onSelectRoute: () -> Unit = {},
+    guided: GuidedRoute? = null,
+    guide: GuideState? = null,
+    onToggleVoice: () -> Unit = {},
+    onEndRoute: () -> Unit = {},
 ) {
     val idle = state.status == TrackStatus.IDLE
     val sport = if (idle) selectedSport else state.sport
@@ -86,7 +105,8 @@ fun RecordContent(
         map(Modifier.weight(1f).fillMaxWidth())
 
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (idle) ModeTabs(selectedSport, onSelectSport, onSelectRoute)
+            if (guided != null) GuideCard(guided, guide, onToggleVoice, onEndRoute)
+            if (idle && guided == null) ModeTabs(selectedSport, onSelectSport, onSelectRoute)
 
             // displayMedium bringt eine zur Schriftgröße passende Zeilenhöhe mit;
             // eine bloße fontSize erbt die Zeilenhöhe des Fließtexts und wird oben abgeschnitten.
@@ -165,4 +185,60 @@ fun ModeTabs(selected: Sport?, onSelectSport: (Sport) -> Unit, onSelectRoute: ()
             icon = { Icon(Icons.Filled.Route, null) },
         ) { Text("Route", maxLines = 1) }
     }
+}
+
+/** Navigationskarte über den Werten: nächste Abbiegung, Entfernung, Ziel; Ton an/aus, Führung beenden. */
+@Composable
+fun GuideCard(g: GuidedRoute, st: GuideState?, onToggleVoice: () -> Unit, onEnd: () -> Unit) {
+    val warn = st?.offRoute == true
+    val colors = if (warn) CardDefaults.cardColors(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+        else CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+    Card(colors = colors, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                when {
+                    st == null || !st.started -> Icons.Filled.Route
+                    st.arrived -> Icons.Filled.Flag
+                    warn -> Icons.Filled.WrongLocation
+                    else -> turnIcon(st.next?.cmd)
+                }, null, Modifier.size(40.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                val (big, small) = when {
+                    st == null -> g.name to "Warte auf GPS …"
+                    st.arrived -> "Ziel erreicht" to g.name
+                    warn -> "Route verlassen" to "Zurück zur blauen Linie"
+                    !st.started -> "Zum Start" to "${g.name} · ${RouteGuide.shown(g.route.distanceM)}"
+                    st.next != null -> RouteGuide.shown(st.distToNext) to st.next.text
+                    else -> RouteGuide.shown(st.remaining) to "bis zum Ziel"
+                }
+                Text(big, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(small, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (st != null && st.started && !st.arrived && !warn && st.next != null) Text(
+                    "noch ${RouteGuide.shown(st.remaining)} · ${g.name}", style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onToggleVoice) {
+                Icon(if (g.voice) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                    if (g.voice) "Sprachansage aus" else "Sprachansage an")
+            }
+            IconButton(onEnd) { Icon(Icons.Filled.Close, "Route beenden") }
+        }
+    }
+}
+
+fun turnIcon(cmd: String?) = when (cmd) {
+    "TL" -> Icons.Filled.TurnLeft
+    "TR" -> Icons.Filled.TurnRight
+    "TSLL" -> Icons.Filled.TurnSlightLeft
+    "TSLR" -> Icons.Filled.TurnSlightRight
+    "TSHL" -> Icons.Filled.TurnSharpLeft
+    "TSHR" -> Icons.Filled.TurnSharpRight
+    "KL", "EL" -> Icons.Filled.ForkLeft
+    "KR", "ER" -> Icons.Filled.ForkRight
+    "TU", "TLU", "TRU" -> Icons.Filled.UTurnLeft
+    "RNDB", "RNLB" -> Icons.Filled.RoundaboutRight
+    else -> Icons.Filled.Straight
 }

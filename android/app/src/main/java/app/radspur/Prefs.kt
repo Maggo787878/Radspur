@@ -38,6 +38,11 @@ class Prefs(context: Context) {
         get() = sp.getString("route_profile", "trekking") ?: "trekking"
         set(v) = sp.edit().putString("route_profile", v).apply()
 
+    /** Sprachansage bei geführter Route. */
+    var routeVoice: Boolean
+        get() = sp.getBoolean("route_voice", true)
+        set(v) = sp.edit().putBoolean("route_voice", v).apply()
+
     /** Version der zuletzt ausgeführten Touren-Nachberechnung. */
     var recalcVersion: Int
         get() = sp.getInt("recalc_version", 0)

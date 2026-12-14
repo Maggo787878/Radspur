@@ -40,7 +40,9 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
   automatisch beim Start, alle 6 Stunden und beim Herunterziehen der Tourenliste
 - **Route planen** (dritter Reiter am Startbildschirm): Ziel suchen oder auf die Karte tippen, Start ist der
   eigene Standort; Profile wie im Web (Trekking, Rennrad, Gravel, MTB, Sicher, zu Fuß); Distanz, Anstieg, Zeit;
-  **In OsmAnd öffnen** (Sprachansage), **GPX teilen** (an die App des Radcomputers) oder am Server speichern
+  **Mit Route losfahren**: Aufzeichnung startet, die Route erscheint blau auf der Karte, die App zeigt die nächste
+  Abbiegung und **sagt sie an** („In 200 Metern rechts abbiegen“, auch bei gesperrtem Bildschirm; meldet „Route
+  verlassen“ und „Ziel erreicht“); alternativ **In OsmAnd öffnen**, **GPX teilen** oder am Server speichern
 - **Touren nachtragen** – von Hand (Standard) oder per GPX-Datei, Sportarten Rad, Laufen und **Zwift**
 - **Statistik**: Woche, Monat, Jahr, gesamt, Diagramm 12 Wochen/Monate, Durchschnitte, Rekorde,
   **Excel-Export**
