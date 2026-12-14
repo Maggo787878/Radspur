@@ -54,13 +54,6 @@ class TrackingService : LifecycleService() {
     private val mutex = Mutex()
     private var lastDbUpdate = 0L
 
-    // Geführte Route (aus dem Reiter „Route“)
-    private var guide: RouteGuide? = null
-    private var guideFor: Any? = null
-    private var speaker: Speaker? = null
-    private var guideText = ""
-    private var lastGuideNotif = 0L
-
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             result.locations.forEach { loc -> lifecycleScope.launch { onLocation(loc) } }
@@ -105,7 +98,6 @@ class TrackingService : LifecycleService() {
             newTour.copy(id = dao.insert(newTour))
         }
         tour = t
-        ActiveRoute.restore(this)
         val path = dao.points(t.id).map { it.lat to it.lon }
         _state.value = LiveTrack(
             TrackStatus.RECORDING, t.sport, t.id, t.startTs, calc.distanceM, calc.movingS, calc.maxSpeed, calc.elevGain,
@@ -160,7 +152,6 @@ class TrackingService : LifecycleService() {
             accuracy = if (loc.hasAccuracy()) loc.accuracy else null, path = path,
         )
         val now = System.currentTimeMillis()
-        followRoute(loc, now)
         if (now - lastDbUpdate > 10_000) {
             lastDbUpdate = now
             tour = t.copy(distanceM = calc.distanceM, movingS = calc.movingS, maxSpeed = calc.maxSpeed, elevGain = calc.elevGain)
@@ -169,44 +160,7 @@ class TrackingService : LifecycleService() {
         }
     }
 
-    private fun followRoute(loc: Location, now: Long) {
-        val g = ActiveRoute.route.value
-        if (g == null) { if (guide != null) { guide = null; guideFor = null; guideText = ""; ActiveRoute.publish(null) }; return }
-        if (guideFor !== g.route) {
-            guide = RouteGuide(g.route, run = _state.value.sport == Sport.RUN); guideFor = g.route
-            if (g.voice) speak("${g.name}. ${"%.0f".format(g.route.distanceM / 1000)} Kilometer.")
-        }
-        val (st, say) = guide!!.update(loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else null)
-        ActiveRoute.publish(st)
-        if (g.voice) say.forEach { speak(it) }
-        val text = guideLine(st)
-        if (text != guideText && (say.isNotEmpty() || now - lastGuideNotif > 3_000)) {
-            guideText = text; lastGuideNotif = now
-            updateNotification()
-        }
-    }
-
-    private fun speak(text: String) {
-        (speaker ?: Speaker(this).also { speaker = it }).say(text)
-    }
-
-    private fun guideLine(st: GuideState) = when {
-        st.arrived -> "Ziel erreicht"
-        st.offRoute -> "Route verlassen"
-        !st.started -> "Zum Start der Route fahren"
-        st.next != null -> "${RouteGuide.shown(st.distToNext)}: ${st.next.text} · ${RouteGuide.shown(st.remaining)} bis Ziel"
-        else -> "${RouteGuide.shown(st.remaining)} bis Ziel"
-    }
-
-    override fun onDestroy() {
-        speaker?.shutdown(); speaker = null
-        super.onDestroy()
-    }
-
     private suspend fun stop() {
-        ActiveRoute.clear(this)
-        guide = null; guideFor = null; guideText = ""
-        speaker?.shutdown(); speaker = null
         fused.removeLocationUpdates(callback)
         mutex.withLock {
             val t = tour
@@ -236,10 +190,8 @@ class TrackingService : LifecycleService() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
-        val text = guideText.ifEmpty {
-            "%.2f km · %s".format(s.distanceM / 1000, formatDuration(s.movingS)) +
-                if (s.status == TrackStatus.PAUSED) " · pausiert" else ""
-        }
+        val text = "%.2f km · %s".format(s.distanceM / 1000, formatDuration(s.movingS)) +
+            if (s.status == TrackStatus.PAUSED) " · pausiert" else ""
         return NotificationCompat.Builder(this, RadspurApp.CH_TRACKING)
             .setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(if (s.sport == Sport.RUN) "Lauf wird aufgezeichnet" else "Radtour wird aufgezeichnet")

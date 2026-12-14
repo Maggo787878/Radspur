@@ -23,17 +23,7 @@ Am Startbildschirm der App gibt es neben **Rad** und **Laufen** den Reiter **Rou
 2. **Ziel** eintippen und suchen – oder einfach **auf die Karte tippen**.
 3. **Profil** wählen (Trekking, Rennrad, Gravel, MTB, Sicher, zu Fuß). Die Route wird sofort berechnet
    und mit den Abbiegungen auf der Karte gezeigt; ⇅ tauscht Start und Ziel.
-4. **Mit Route losfahren** – die Aufzeichnung startet wie gewohnt, zusätzlich:
-   - die Route ist **blau** auf der Karte, die gefahrene Strecke rot darüber,
-   - oben steht die **nächste Abbiegung** mit Entfernung und die Restdistanz,
-   - die App **sagt die Abbiegungen an** (Rad: ca. 200 m vorher und direkt davor; Laufen: ca. 80 m vorher),
-     auch bei gesperrtem Bildschirm; Musik wird dabei kurz leiser. Kurz aufeinanderfolgende Abbiegungen
-     kommen in einer Ansage („Jetzt rechts abbiegen, dann links abbiegen“),
-   - „Du hast die Route verlassen“ / „Zurück auf der Route“ und am Ende „Ziel erreicht“.
-
-   Mit dem Lautsprecher-Symbol schaltest du die Ansage aus und ein, mit ✕ beendest du die Führung (die
-   Aufzeichnung läuft weiter). Mit „Beenden“ der Tour endet auch die Führung.
-5. Oder statt selbst zu führen:
+4. Dann:
    - **In OsmAnd öffnen** → Sprachansage am Handy (ist OsmAnd nicht installiert, bietet die App den
      Play Store an),
    - **GPX teilen** → an Garmin Connect, die Wahoo-App usw. (GPX mit Abbiegepunkten),
@@ -81,6 +71,4 @@ Tipp: Sprachansage in OsmAnd unter Einstellungen → Fahrrad-Profil → Navigati
 - Auf Strecken, die einfach der Straße folgen, gibt es bewusst keinen Hinweis – „Geradeaus weiter“
   an Kreuzungen steht nur in der OsmAnd-Datei, nicht im GPX für den Radcomputer (sonst piepst er an
   jeder Kreuzung).
-- Die Führung in der App folgt der geplanten Strecke; wer sie verlässt, wird nicht neu geroutet, sondern
-  zurück zur blauen Linie geschickt (Neuberechnung: Ziel im Reiter Route neu planen).
-- Die Ansage nutzt die Sprachausgabe des Handys (Einstellungen → Sprachausgabe, Deutsch).
+- Die Radspur-App selbst navigiert nicht; sie zeichnet auf.

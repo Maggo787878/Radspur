@@ -100,24 +100,6 @@ abstract class ScreensTestBase(device: DeviceConfig) {
         RouteContent(RouteUi(startText = "Mein Standort", destText = "Hallein", profile = "gravel", route = planned), { ModeTabs(null, {}, {}) }, mapStub)
     }
 
-    private val guided = app.radspur.tracking.GuidedRoute("Nach Hallein", planned, true)
-    private val riding = LiveTrack(TrackStatus.RECORDING, Sport.BIKE, 1, 0, 4_230.0, 690, 9.1, 12.0, speed = 6.4, accuracy = 4f)
-
-    @Test fun recordGuided() = shot {
-        RecordContent(riding, Sport.BIKE, {}, false, {}, {}, {}, {}, mapStub, guided = guided,
-            guide = app.radspur.tracking.GuideState(app.radspur.net.RouteTurn(40, "TR", "Rechts abbiegen"), 180.0, 12_720.0))
-    }
-
-    @Test fun recordGuidedRoundabout() = shot {
-        RecordContent(riding, Sport.BIKE, {}, false, {}, {}, {}, {}, mapStub, guided = guided.copy(voice = false),
-            guide = app.radspur.tracking.GuideState(app.radspur.net.RouteTurn(40, "RNDB", "Im Kreisverkehr 3. Ausfahrt nehmen"), 60.0, 9_100.0))
-    }
-
-    @Test fun recordGuidedOffRoute() = shot {
-        RecordContent(riding, Sport.BIKE, {}, false, {}, {}, {}, {}, mapStub, guided = guided,
-            guide = app.radspur.tracking.GuideState(null, 0.0, 9_100.0, offRoute = true))
-    }
-
     @Test fun tourListWithZwift() = shot { TourListContent(listOf(bike, zwift, run), null, {}, {}, {}) }
 
     @Test fun tourDetailManual() = shot { TourDetailContent(zwift, 0, true, {}, {}, {}, mapStub) }
