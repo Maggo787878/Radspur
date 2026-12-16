@@ -1,7 +1,5 @@
 package app.radspur.ui
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -22,13 +20,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.radspur.app
-import app.radspur.find.FindWorker
 import app.radspur.find.UploadWorker
 import app.radspur.net.Api
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
-@SuppressLint("BatteryLife")
 @Composable
 fun SettingsScreen() {
     val ctx = LocalContext.current
@@ -41,15 +37,13 @@ fun SettingsScreen() {
     var loginError by remember { mutableStateOf<String?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    var findEnabled by remember { mutableStateOf(prefs.findEnabled) }
     var autoUpload by remember { mutableStateOf(prefs.autoUpload) }
-    // Refreshed on resume and every few seconds (status of the last check-in).
+    // Refreshed on resume and every few seconds (status of the last sync).
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     LaunchedEffect(Unit) { while (true) { delay(3000); tick++ } }
 
     val fgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
-    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -63,7 +57,7 @@ fun SettingsScreen() {
             )
             Text(prefs.serverUrl, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ FindWorker.runNow(ctx) }) { Text("Jetzt melden") }
+                OutlinedButton({ app.radspur.sync.SyncWorker.enqueue(ctx) }) { Text("Jetzt abgleichen") }
                 TextButton({ confirmLogout = true }) { Text("Abmelden") }
             }
         } else {
@@ -83,7 +77,7 @@ fun SettingsScreen() {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
             )
             if (url.trim().startsWith("http://")) Text(
-                "Unverschlüsselt: Passwort und Positionen gehen im Klartext über das Netz. " +
+                "Unverschlüsselt: Passwort und Touren gehen im Klartext über das Netz. " +
                     "Nur im eigenen LAN/VPN verwenden.",
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
             )
@@ -99,9 +93,7 @@ fun SettingsScreen() {
                         try {
                             val tok = Api.login(u, username.trim(), password, Build.MANUFACTURER + " " + Build.MODEL)
                             prefs.serverUrl = u; prefs.username = username.trim(); prefs.deviceToken = tok
-                            prefs.lastError = ""
                             password = ""; loggedIn = true
-                            FindWorker.schedule(ctx); FindWorker.runNow(ctx)
                             app.radspur.sync.SyncWorker.enqueue(ctx)
                             if (prefs.autoUpload) UploadWorker.enqueue(ctx)
                         } catch (e: Exception) {
@@ -119,18 +111,15 @@ fun SettingsScreen() {
             )
         }
         key(tick) {
-            val last = prefs.lastCheckIn
+            val last = prefs.lastSyncShown
             Text(
-                if (last > 0) "Letzte Meldung an Server: ${dateTime(last)}" else "Noch keine Meldung an den Server.",
+                if (last > 0) "Letzter Abgleich mit dem Server: ${dateTime(last)}" else "Noch kein Abgleich mit dem Server.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (prefs.lastError.isNotEmpty()) Text("Fehler: ${prefs.lastError}", color = MaterialTheme.colorScheme.error)
+            if (prefs.syncError.isNotEmpty()) Text("Fehler: ${prefs.syncError}", color = MaterialTheme.colorScheme.error)
         }
 
         HorizontalDivider()
-        SwitchRow("Handy-Ortung (alle 15 min an Server melden)", findEnabled) {
-            findEnabled = it; prefs.findEnabled = it; FindWorker.schedule(ctx)
-        }
         SwitchRow("Touren automatisch hochladen", autoUpload) { autoUpload = it; prefs.autoUpload = it }
 
         HorizontalDivider()
@@ -138,20 +127,9 @@ fun SettingsScreen() {
         key(tick) {
             PermRow("Standort", Perms.location(ctx)) { fgLauncher.launch(Perms.foreground) }
             PermRow("Benachrichtigungen", Perms.notifications(ctx)) { fgLauncher.launch(Perms.foreground) }
-            PermRow("Standort im Hintergrund („Immer zulassen“)", Perms.background(ctx)) {
-                if (!Perms.location(ctx) || Build.VERSION.SDK_INT < 29) fgLauncher.launch(Perms.foreground)
-                else bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-            }
-            PermRow("Akku-Optimierung deaktiviert", Perms.batteryUnrestricted(ctx)) {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
-                )
-            }
         }
         Text(
-            "Für „Handy finden“ werden Standort im Hintergrund und eine deaktivierte Akku-Optimierung benötigt, " +
-                "sonst meldet sich das Handy nur unregelmäßig. Nach einem Befehl aus dem Web (Klingeln, Position) " +
-                "meldet sich das Handy 15 Minuten lang jede Minute.",
+            "Der Standort wird nur während einer Tour-Aufzeichnung und für den Start der Routenplanung verwendet.",
             style = MaterialTheme.typography.bodySmall,
         )
         if (Build.VERSION.SDK_INT >= 31) {
@@ -164,13 +142,12 @@ fun SettingsScreen() {
     if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false },
         title = { Text("Abmelden?") },
-        text = { Text("Das Handy meldet dann keine Positionen mehr und lädt keine Touren hoch. Aufzeichnungen am Handy bleiben erhalten.") },
+        text = { Text("Das Handy gleicht dann keine Touren mehr mit dem Server ab. Aufzeichnungen am Handy bleiben erhalten.") },
         confirmButton = {
             TextButton({
                 confirmLogout = false
-                prefs.deviceToken = ""; prefs.username = ""; prefs.lastCheckIn = 0; prefs.lastError = ""
+                prefs.deviceToken = ""; prefs.username = ""; prefs.syncError = ""
                 loggedIn = false
-                FindWorker.schedule(ctx)
             }) { Text("Abmelden") }
         },
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },

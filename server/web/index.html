@@ -16,8 +16,7 @@
 <header>
   <span class="brand"><img src="/static/img/icon-192.png" alt="" class="logo"><span class="brand-text"><strong>Radspur</strong> <span class="by">by mwonline.at</span></span></span>
   <nav>
-    <button data-tab="phone" class="active">Handy</button>
-    <button data-tab="tours">Touren</button>
+    <button data-tab="tours" class="active">Touren</button>
     <button data-tab="routes">Routen</button>
     <button data-tab="stats">Statistik</button>
     <button data-tab="account">Konto</button>
@@ -28,28 +27,7 @@
 </header>
 
 <main>
-  <section id="tab-phone" class="tab">
-    <div class="panel">
-      <div id="phone-info">Noch keine Position empfangen.</div>
-      <div class="actions">
-        <button id="btn-locate">Position anfordern</button>
-        <button id="btn-ring" class="danger">Klingeln lassen</button>
-        <button id="btn-stop">Klingeln stoppen</button>
-      </div>
-      <label class="inline">Verlauf
-        <select id="history">
-          <option value="0">aus</option>
-          <option value="6">6 Stunden</option>
-          <option value="24" selected>24 Stunden</option>
-          <option value="168">7 Tage</option>
-        </select>
-      </label>
-      <div id="pending" class="muted"></div>
-    </div>
-    <div id="map-phone" class="map"></div>
-  </section>
-
-  <section id="tab-tours" class="tab" hidden>
+  <section id="tab-tours" class="tab">
     <div class="panel">
       <button type="button" id="add-tour-btn" class="add-btn">+ Tour nachtragen</button>
       <div id="add-tour" class="add-tour" hidden>
@@ -208,6 +186,7 @@
     </div>
   </section>
 </main>
+<footer class="app-footer">Radspur %%VERSION%% · <a href="https://github.com/Maggo787878/Radspur" target="_blank" rel="noopener">GitHub</a></footer>
 
 <script src="/static/vendor/leaflet/leaflet.js"></script>
 <script src="/static/app.js"></script>

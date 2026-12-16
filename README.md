@@ -1,7 +1,7 @@
 # Radspur
 
 **Radspur by mwonline.at** – selbst gehostetes Tour-Tracking für Rad und Laufen, Routenplanung mit
-GPX-Export für den Radcomputer und „Handy finden“. Android-App plus Server als Docker-Container, ohne
+GPX-Export für den Radcomputer. Android-App plus Server als Docker-Container, ohne
 Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 
 - **App installieren:** [Anleitung](docs/app-installation.md) ·
@@ -44,21 +44,19 @@ Cloud-Dienste Dritter. Mehrere Benutzer, Registrierung nur per Einladung.
 - **Touren nachtragen** – von Hand (Standard) oder per GPX-Datei, Sportarten Rad, Laufen und **Zwift**
 - **Statistik**: Woche, Monat, Jahr, gesamt, Diagramm 12 Wochen/Monate, Durchschnitte, Rekorde,
   **Excel-Export**
-- **Handy finden**: meldet alle 15 Minuten Position und Akkustand und führt Befehle aus der Weboberfläche aus
 - Anmeldung mit Benutzername und Passwort; pro Handy ein eigenes Token
 
 ### Weboberfläche
 
 | Reiter | Inhalt |
 |---|---|
-| **Handy** | letzte Position, Genauigkeit, Akku, Verlauf (6 h / 24 h / 7 Tage); **Klingeln lassen** (volle Lautstärke über den Alarmkanal, auch im Lautlos-Modus) und **Position anfordern**; danach meldet sich das Handy 15 Minuten lang jede Minute |
 | **Touren** | Touren mit Karte, GPX-Download, umbenennen, Sportart ändern (Rad, Laufen, Zwift), löschen; **nachbearbeiten**: zuschneiden (Anfang/Ende mit Vorschau auf der Karte), mit verbesserter GPS-Filterung neu berechnen, Werte korrigieren – bearbeitete Touren überschreibt ein erneuter Upload vom Handy nicht; **Touren nachtragen** per GPX-Upload (z. B. vom Radcomputer, mehrere Dateien auf einmal, Doppelte werden erkannt) oder von Hand |
 | **Routen** | **Routenplanung**: Orte suchen oder auf die Karte klicken, Punkte ziehen und einfügen; Profile Trekking, Rennrad, Gravel, MTB, „Sicher“, zu Fuß; Distanz, Anstieg, Abstieg, Zeit, Höhenprofil; **Abbiegehinweise** auf der Karte; speichern und als **GPX für den Radcomputer** (Abbiegungen werden angezeigt und gemeldet) oder **für OsmAnd mit Sprachansage** am Handy herunterladen – siehe [Navigation](docs/navigation.md) |
 | **Statistik** | wie in der App, aus allen Touren am Server (inkl. nachgetragener), mit Diagramm und **Excel-Download** |
 | **Konto** | **Darstellung**: hell, dunkel oder automatisch nach Gerät, Stil Standard oder **iOS**, Buttonfarbe frei wählbar (gilt fürs Konto auf allen Geräten); Passwort ändern, angemeldete Handys ansehen und entfernen |
 | **Benutzer** | nur Admin: einladen, sperren, Passwort-Link, löschen |
 
-Jeder Benutzer sieht ausschließlich seine eigenen Daten. Auch der Admin sieht keine Positionen, Touren
+Jeder Benutzer sieht ausschließlich seine eigenen Daten. Auch der Admin sieht keine Touren
 oder Routen anderer.
 
 ### Sicherheit
@@ -136,7 +134,6 @@ In `deploy/.env`; nach Änderungen `docker compose up -d`.
 | `ADMIN_USER` | `admin` | Name des Admin-Kontos – nur beim ersten Start |
 | `ADMIN_PASSWORD` | – | Passwort des Admin-Kontos (mind. 8 Zeichen) – nur beim ersten Start |
 | `PUBLIC_URL` | aus der Anfrage | öffentliche Adresse, Basis für Einladungslinks, z. B. `https://radspur.example.at` |
-| `LOCATION_RETENTION_DAYS` | `30` | Aufbewahrung des Positionsverlaufs; Touren und Routen bleiben immer |
 | `RADSPUR_BIND` | `127.0.0.1` | Adresse für Port 8080: `127.0.0.1` = nur dieser Host, `0.0.0.0` = auch aus dem Netz |
 | `RADSPUR_PORT` | `8080` | veröffentlichter Port |
 | `SECURE_COOKIE` | `auto` | Secure-Flag am Login-Cookie: `auto` = bei HTTPS (über `X-Forwarded-Proto`), `true`, `false` |
@@ -168,7 +165,7 @@ Vorlage: [`deploy/nginx/radspur.conf`](deploy/nginx/radspur.conf). Wichtig sind:
 
 **Nginx Proxy Manager:** *Force SSL* aktivieren und unter *Advanced* `client_max_body_size 32m;` eintragen.
 
-Über das Internet nur per **HTTPS** betreiben – Passwörter, Tokens und Positionen gehen sonst im
+Über das Internet nur per **HTTPS** betreiben – Passwörter, Tokens und Touren gehen sonst im
 Klartext übers Netz.
 
 ## Updates
@@ -181,6 +178,8 @@ git pull && docker compose pull && docker compose up -d
 
 Datenbankänderungen neuer Versionen werden beim Start automatisch übernommen. Skripte und Stylesheets
 tragen eine Versionskennung, der Browser lädt nach einem Update also automatisch die neuen Dateien.
+Die laufende Server-Version steht in der Weboberfläche ganz unten (z. B. `Radspur v0.6.0`; zwischen zwei
+Releases `v0.6.0+3 (abc1234)` = drei Änderungen nach v0.6.0).
 
 **Ohne Git** (Dateien damals einzeln kopiert): die aktuelle `docker-compose.yml` im bisherigen Ordner
 ersetzen – **nicht** in einen neuen Ordner wechseln, weil Docker die Daten-Volumes nach dem Ordnernamen
@@ -209,12 +208,12 @@ Kartendaten aktualisieren: [docs/karten.md](docs/karten.md#kartendaten-aktualisi
   docker exec radspur radspur-server reset-link admin
   ```
 
-**Datenschutz:** Du speicherst Standortdaten anderer Personen. Sag den Eingeladenen, dass Positionen
-`LOCATION_RETENTION_DAYS` Tage und Touren unbegrenzt gespeichert werden und dass der Admin sie nicht sieht.
+**Datenschutz:** Du speicherst Standortdaten anderer Personen (aufgezeichnete Touren). Sag den
+Eingeladenen, dass Touren unbegrenzt gespeichert werden, bis sie sie löschen, und dass der Admin sie nicht sieht.
 
 ## Backup und Wiederherstellung
 
-Alle Daten (Benutzer, Touren, Routen, Positionen) liegen in **einer SQLite-Datei** im Volume
+Alle Daten (Benutzer, Touren, Routen) liegen in **einer SQLite-Datei** im Volume
 `<ordner>_radspur-data` (Name prüfen mit `docker volume ls | grep radspur-data`). Die Kartendaten im
 Volume `…_brouter-segments` muss man nicht sichern – sie werden neu geladen.
 
@@ -262,10 +261,6 @@ Secrets lassen sich nicht mehr auslesen.
 
 ## Grenzen
 
-- Android führt Hintergrundjobs höchstens alle 15 Minuten aus, im Stromsparmodus seltener. „Klingeln“ und
-  „Position anfordern“ wirken daher erst beim nächsten Check-in.
-- Pro Benutzer wird ein Handy geortet; bei mehreren Handys zeigt die Weboberfläche die zuletzt gemeldete
-  Position, und Befehle gehen an das Handy, das sich als nächstes meldet.
 - Der Abgleich braucht Netz; offline Gelöschtes oder Aufgezeichnetes wird beim nächsten Abgleich
   übertragen. Bearbeitungen im Web haben Vorrang vor dem Stand am Handy.
 - Gelöschte Touren merkt sich der Server 365 Tage. Ein Handy, das länger nicht abgeglichen hat, macht
@@ -327,16 +322,13 @@ cd android && ./gradlew recordPaparazziDebug
 | Methode | Pfad | Zweck |
 |---|---|---|
 | POST | `/api/device/login` | `{username, password, device}` → `{token}` |
-| POST | `/api/device/locations` | Positionen melden; Antwort enthält offene Befehle |
-| POST | `/api/device/commands/{id}/ack` | Befehl bestätigen |
 | POST | `/api/device/tours` | Tour hochladen (Upsert per `clientId`, `type`: `bike` \| `run` \| `zwift`) |
 | GET | `/api/device/sync?since=&cursor=` | geänderte Touren seit `since` (ohne Punkte, seitenweise) und gelöschte `clientId`s |
 | GET | `/api/device/tours/{clientId}/points` | Streckenpunkte einer Tour |
 | DELETE | `/api/device/tours/{clientId}` | Tour löschen (auch in der Weboberfläche) |
 | GET/POST | `/api/device/route-profiles`, `/geocode`, `/route-calc`, `/route-gpx`, `/routes` | Routenplanung in der App (wie im Web) |
 
-**Weboberfläche** (Session-Cookie; ändernde Anfragen mit Header `X-Radspur: 1`): `/api/web/status`,
-`/locations`, `/commands`, `/tours` (inkl. `/tours/manual`, `/tours/import-gpx`, `PATCH /tours/{id}`),
+**Weboberfläche** (Session-Cookie; ändernde Anfragen mit Header `X-Radspur: 1`): `/api/web/tours` (inkl. `/tours/manual`, `/tours/import-gpx`, `PATCH /tours/{id}`),
 `/stats`, `/stats.xlsx`, `/routes`, `/route-calc`, `/route-profiles`, `/geocode`, `/me`, `/admin/*`
 (nur Admin). Einladungen: `GET/POST /api/invite/{token}`. GPX-Downloads: `/tours/{id}/gpx`,
 `/routes/{id}/gpx` (`?format=osmand` für OsmAnd, `?format=track` nur Strecke). Healthcheck: `GET /healthz`.

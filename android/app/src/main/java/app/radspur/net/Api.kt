@@ -11,14 +11,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Command(val id: Long, val type: String)
-
-data class LocationReport(
-    val ts: Long, val lat: Double, val lon: Double,
-    val acc: Float?, val alt: Double?, val speed: Float?,
-    val battery: Int?, val charging: Boolean?, val source: String,
-)
-
 /** Tour-Metadaten vom Server (Abgleich, ohne Punkte). */
 data class RemoteTour(
     val clientId: String, val name: String, val type: String, val source: String,
@@ -171,32 +163,6 @@ class Api(private val baseUrl: () -> String, private val token: () -> String) {
     /** Tour am Server löschen (idempotent). */
     suspend fun deleteTour(clientId: String) {
         request("DELETE", "/api/device/tours/" + java.net.URLEncoder.encode(clientId, "UTF-8"))
-    }
-
-    /** Sends positions and returns the commands waiting on the server. */
-    suspend fun reportLocations(locs: List<LocationReport>): List<Command> {
-        val arr = JSONArray()
-        locs.forEach { l ->
-            arr.put(JSONObject().apply {
-                put("ts", l.ts); put("lat", l.lat); put("lon", l.lon)
-                l.acc?.let { put("acc", it.toDouble()) }
-                l.alt?.let { put("alt", it) }
-                l.speed?.let { put("speed", it.toDouble()) }
-                l.battery?.let { put("battery", it) }
-                l.charging?.let { put("charging", it) }
-                put("source", l.source)
-            })
-        }
-        val resp = JSONObject(post("/api/device/locations", arr.toString()))
-        val cmds = resp.optJSONArray("commands") ?: return emptyList()
-        return (0 until cmds.length()).map {
-            val c = cmds.getJSONObject(it)
-            Command(c.getLong("id"), c.getString("type"))
-        }
-    }
-
-    suspend fun ack(id: Long) {
-        post("/api/device/commands/$id/ack", "{}")
     }
 
     // ---------- Routenplanung (Berechnung am Server mit BRouter) ----------

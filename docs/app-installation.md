@@ -48,16 +48,15 @@ Ebenfalls unter **Einstellungen → Berechtigungen** – bei jedem Punkt mit ✗
 | Berechtigung | Wofür | Hinweis |
 |---|---|---|
 | **Standort** | Touren aufzeichnen | „Bei Nutzung der App zulassen“ genügt dafür |
-| **Benachrichtigungen** | Anzeige während der Aufzeichnung, Klingeln beim Handy-Finden | |
-| **Standort im Hintergrund** | Handy finden | Android öffnet die Einstellungen → **Immer zulassen** wählen |
-| **Akku-Optimierung deaktivieren** | Handy finden zuverlässig | Dialog mit **Zulassen** bestätigen |
+| **Benachrichtigungen** | Anzeige während der Aufzeichnung | |
 
-Ohne „Standort im Hintergrund“ und ohne deaktivierte Akku-Optimierung funktioniert das Aufzeichnen
-trotzdem – nur „Handy finden“ meldet sich dann unregelmäßig oder gar nicht.
+Der Standort wird nur während einer Aufzeichnung und für den Start der Routenplanung verwendet –
+„Standort im Hintergrund“ ist nicht nötig.
 
 ### Herstellerspezifische Energiesparfunktionen
 
-Viele Hersteller beenden Hintergrund-Apps zusätzlich. Je nach Gerät und Version heißen die Menüs etwas
+Bricht eine Aufzeichnung bei ausgeschaltetem Bildschirm ab, beendet der Hersteller die App trotz
+Aufzeichnungs-Benachrichtigung. Je nach Gerät und Version heißen die Menüs etwas
 anders:
 
 - **Samsung:** *Einstellungen → Akku → Hintergrundnutzungslimits → Nie im Standby befindliche Apps* →
@@ -81,7 +80,7 @@ Anleitungen für weitere Geräte: https://dontkillmyapp.com
   Wird auch zum Server hochgeladen; dieselbe GPX-Datei landet nicht doppelt, auch wenn sie zusätzlich im Web
   importiert wird.
 - **Statistik:** Woche, Monat, Jahr, gesamt; Export als Excel-Datei.
-- **Weboberfläche** (`https://radspur.mwonline.at`): Handy orten und klingeln lassen, Touren und Statistik,
+- **Weboberfläche** (`https://radspur.mwonline.at`): Touren und Statistik,
   Routen planen und als GPX für den Radcomputer herunterladen, Touren nachtragen.
 
 ## Updates
@@ -104,7 +103,7 @@ Welche Version installiert ist: *Einstellungen → Apps → Radspur* (unten *Ver
 | *Zu viele Fehlversuche* | Nach 5 Fehlversuchen ist die Anmeldung 15 Minuten gesperrt. |
 | *Nicht angemeldet oder Konto gesperrt* | In den Einstellungen abmelden und neu anmelden; hilft das nicht, Administrator fragen. |
 | Touren werden nicht hochgeladen | Internetverbindung prüfen; in der Tour auf *Hochladen* tippen. Fehler stehen unter *Einstellungen*. |
-| Handy meldet sich selten | Berechtigungen und Energiesparfunktionen prüfen (Schritt 4). Android meldet höchstens alle 15 Minuten. |
+| Aufzeichnung bricht im Hintergrund ab | Energiesparfunktionen des Herstellers prüfen (Schritt 4). |
 
 ## Deinstallieren
 

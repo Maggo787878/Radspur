@@ -9,13 +9,6 @@ const api = async (path, opts = {}) => {
 };
 
 const fmtTime = ts => new Date(ts).toLocaleString('de-AT');
-const ago = ts => {
-  const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return `vor ${s} s`;
-  if (s < 3600) return `vor ${Math.round(s / 60)} min`;
-  if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
-  return `vor ${Math.round(s / 86400)} Tagen`;
-};
 const fmtDur = s => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')} h`;
 const sportLabel = t => ({ run: 'Laufen', zwift: 'Zwift' })[t.type] || 'Rad';
 const isRun = t => t.type === 'run';
@@ -41,53 +34,7 @@ document.querySelectorAll('nav button').forEach(b => b.addEventListener('click',
   else if (tab === 'stats') loadStats();
   else if (tab === 'account') loadAccount();
   else if (tab === 'users') loadUsers();
-  else phoneMap.invalidateSize();
 }));
-
-// ---------- phone ----------
-const phoneMap = L.map('map-phone').setView([47.5, 13.5], 7);
-tiles().addTo(phoneMap);
-let marker, circle, trail, centered = false;
-
-async function refreshPhone() {
-  const st = await api('/api/web/status');
-  const info = document.getElementById('phone-info');
-  const l = st.last;
-  if (l) {
-    const pos = [l.lat, l.lon];
-    if (!marker) { marker = L.marker(pos).addTo(phoneMap); circle = L.circle(pos, { radius: l.acc || 0 }).addTo(phoneMap); }
-    marker.setLatLng(pos); circle.setLatLng(pos); circle.setRadius(l.acc || 0);
-    if (!centered) { phoneMap.setView(pos, 16); centered = true; }
-    info.innerHTML = `<dl>
-      <dt>Zuletzt</dt><dd>${fmtTime(l.ts)} (${ago(l.ts)})</dd>
-      <dt>Genauigkeit</dt><dd>${l.acc != null ? Math.round(l.acc) + ' m' : '–'}</dd>
-      <dt>Akku</dt><dd>${l.battery != null ? l.battery + ' %' + (l.charging ? ' (lädt)' : '') : '–'}</dd>
-      <dt>Quelle</dt><dd>${esc(l.source || '–')}</dd>
-      <dt>Koordinaten</dt><dd><a href="https://www.openstreetmap.org/?mlat=${l.lat}&mlon=${l.lon}#map=17/${l.lat}/${l.lon}" target="_blank" rel="noopener">${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}</a></dd>
-    </dl>`;
-  }
-  const names = { ring: 'Klingeln', stop_ring: 'Klingeln stoppen', locate: 'Position anfordern' };
-  document.getElementById('pending').textContent = st.pending.length
-    ? 'Wartet auf Handy: ' + st.pending.map(c => names[c.type] + (c.delivered ? ' (zugestellt)' : '')).join(', ')
-    : '';
-}
-
-async function refreshHistory() {
-  const h = +document.getElementById('history').value;
-  if (trail) { trail.remove(); trail = null; }
-  if (!h) return;
-  const pts = await api('/api/web/locations?since=' + (Date.now() - h * 3600e3));
-  trail = L.polyline(pts.map(p => [p.lat, p.lon]), { color: accentColor(), weight: 3, opacity: .6 }).addTo(phoneMap);
-}
-
-const sendCmd = type => api('/api/web/commands', { method: 'POST', body: JSON.stringify({ type }) }).then(refreshPhone).catch(e => alert(e.message));
-document.getElementById('btn-locate').onclick = () => sendCmd('locate');
-document.getElementById('btn-ring').onclick = () => confirm('Handy jetzt mit voller Lautstärke klingeln lassen?') && sendCmd('ring');
-document.getElementById('btn-stop').onclick = () => sendCmd('stop_ring');
-document.getElementById('history').onchange = refreshHistory;
-
-refreshPhone(); refreshHistory();
-setInterval(refreshPhone, 15000);
 
 // ---------- tours ----------
 let tourLine;
@@ -792,7 +739,6 @@ function setUI(change, save = true) {
   // vorhandene Kartenlinien umfärben
   const c = accentColor();
   if (typeof rt !== 'undefined' && rt.line) rt.line.setStyle({ color: c });
-  if (typeof trail !== 'undefined' && trail) trail.setStyle({ color: c });
   if (!save) return;
   clearTimeout(ui.timer);
   ui.timer = setTimeout(async () => {
@@ -808,3 +754,6 @@ document.querySelectorAll('#set-style button').forEach(b => b.onclick = () => se
 renderSettings();
 // Stand vom Server übernehmen (gilt auf allen Geräten), Kopie im Browser für den nächsten Seitenaufruf
 api('/api/web/me/settings').then(s => { ui.s = s; window.radspurUI.save(s); renderSettings(); }).catch(() => {});
+
+// Start: Touren-Reiter
+initTourMap(); loadTours();

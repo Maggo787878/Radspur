@@ -21,7 +21,7 @@ const legacyToken = "legacy-device-token-0123456789"
 
 func testConfig(dbPath string) config {
 	return config{DBPath: dbPath, AdminUser: "admin", AdminPassword: adminPW, DeviceToken: legacyToken,
-		RetentionDays: 30, SecureCookie: "false"}
+		SecureCookie: "false"}
 }
 
 func startServer(t *testing.T, cfg config) (*server, *httptest.Server) {
@@ -120,16 +120,6 @@ func (p *phone) do(path string, body any) (int, string) {
 	return res.StatusCode, string(data)
 }
 
-func (p *phone) commands() []command {
-	code, data := p.do("/api/device/locations", []location{})
-	if code != 200 {
-		p.t.Fatalf("locations: %d %s", code, data)
-	}
-	var out struct{ Commands []command }
-	_ = json.Unmarshal([]byte(data), &out)
-	return out.Commands
-}
-
 func deviceLogin(t *testing.T, ts *httptest.Server, user, pw string) (*phone, int) {
 	j, _ := json.Marshal(map[string]string{"username": user, "password": pw, "device": "Testhandy"})
 	res, err := http.Post(ts.URL+"/api/device/login", "application/json", strings.NewReader(string(j)))
@@ -208,10 +198,16 @@ func TestMigrationFromSingleUser(t *testing.T) {
 	if len(tours) != 1 || tours[0].Name != "Alte Tour" || tours[0].Type != "bike" {
 		t.Fatalf("alte Tour nicht übernommen: %+v", tours)
 	}
-	var st struct{ Last *location }
-	admin.json("GET", "/api/web/status", nil, &st)
-	if st.Last == nil || st.Last.Lat != 48.1 {
-		t.Fatalf("alte Position nicht übernommen: %+v", st.Last)
+	// Positionen/Befehle der entfernten Funktion „Handy finden“ sind gelöscht.
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name IN ('locations','commands')`).Scan(&n)
+	if n != 0 {
+		t.Errorf("Tabellen locations/commands noch vorhanden (%d)", n)
 	}
 	// Altes gemeinsames Token funktioniert weiter und gehört dem Admin.
 	legacy := &phone{t: t, base: ts.URL, token: legacyToken}
@@ -236,12 +232,8 @@ func TestIsolationBetweenUsers(t *testing.T) {
 	bertPhone, _ := deviceLogin(t, ts, "bert", "bert-pass-123")
 
 	// Daten anlegen
-	c, _ := annaPhone.do("/api/device/locations", []map[string]any{{"ts": nowMs(), "lat": 47.07, "lon": 15.44}})
-	expect(t, "Position anna", c, 200)
-	c, _ = annaPhone.do("/api/device/tours", tourBody("anna-1", "Annas Tour"))
+	c, _ := annaPhone.do("/api/device/tours", tourBody("anna-1", "Annas Tour"))
 	expect(t, "Tour anna", c, 204)
-	c, _ = bertPhone.do("/api/device/locations", []map[string]any{{"ts": nowMs(), "lat": 48.30, "lon": 14.29}})
-	expect(t, "Position bert", c, 200)
 
 	var annaTours []tour
 	anna.json("GET", "/api/web/tours", nil, &annaTours)
@@ -255,18 +247,6 @@ func TestIsolationBetweenUsers(t *testing.T) {
 	bert.json("GET", "/api/web/tours", nil, &bertTours)
 	if len(bertTours) != 0 {
 		t.Errorf("bert sieht fremde Touren: %+v", bertTours)
-	}
-	var st struct{ Last *location }
-	bert.json("GET", "/api/web/status", nil, &st)
-	if st.Last == nil || st.Last.Lat != 48.30 {
-		t.Errorf("bert sieht falsche Position: %+v", st.Last)
-	}
-	var locs []location
-	bert.json("GET", "/api/web/locations", nil, &locs)
-	for _, l := range locs {
-		if l.Lat == 47.07 {
-			t.Error("bert sieht annas Positionsverlauf")
-		}
 	}
 	c, _ = bert.do("GET", "/api/web/tours/"+annaTourID, nil)
 	expect(t, "bert liest annas Tour", c, 404)
@@ -289,24 +269,6 @@ func TestIsolationBetweenUsers(t *testing.T) {
 	if len(adminTours) != 0 {
 		t.Errorf("Admin sieht fremde Touren: %d", len(adminTours))
 	}
-	admin.json("GET", "/api/web/status", nil, &st)
-	if st.Last != nil {
-		t.Errorf("Admin sieht fremde Position: %+v", st.Last)
-	}
-
-	// Befehle: annas Klingeln erreicht nur annas Handy
-	var cmd struct{ ID int64 }
-	if anna.json("POST", "/api/web/commands", map[string]string{"type": "ring"}, &cmd) != 200 {
-		t.Fatal("anna: Befehl fehlgeschlagen")
-	}
-	if got := bertPhone.commands(); len(got) != 0 {
-		t.Errorf("berts Handy bekommt annas Befehl: %+v", got)
-	}
-	// bert versucht annas Befehl zu quittieren
-	bertPhone.do(fmt.Sprintf("/api/device/commands/%d/ack", cmd.ID), nil)
-	if got := annaPhone.commands(); len(got) != 1 || got[0].Type != "ring" {
-		t.Errorf("annas Handy: %+v", got)
-	}
 
 	// Admin-Funktionen für normale Benutzer gesperrt
 	for _, p := range []struct{ m, path string }{
@@ -319,12 +281,12 @@ func TestIsolationBetweenUsers(t *testing.T) {
 	// Ohne Anmeldung und ohne CSRF-Header
 	c, _ = newBrowser(t, ts).do("GET", "/api/web/admin/users", nil)
 	expect(t, "anonym Benutzerliste", c, 401)
-	req, _ := http.NewRequest("POST", ts.URL+"/api/web/commands", strings.NewReader(`{"type":"ring"}`))
+	req, _ := http.NewRequest("DELETE", ts.URL+"/api/web/tours/"+annaTourID, nil)
 	for _, ck := range anna.c.Jar.Cookies(req.URL) {
 		req.AddCookie(ck)
 	}
 	res, _ := http.DefaultClient.Do(req)
-	expect(t, "Befehl ohne CSRF-Header", res.StatusCode, 403)
+	expect(t, "Löschen ohne CSRF-Header", res.StatusCode, 403)
 }
 
 func TestInviteRules(t *testing.T) {
@@ -392,16 +354,16 @@ func TestDisableDeleteAndReset(t *testing.T) {
 	// Sperren wirkt sofort
 	c, _ = admin.do("POST", "/api/web/admin/users/"+id+"/disable", nil)
 	expect(t, "sperren", c, 204)
-	c, _ = anna.do("GET", "/api/web/status", nil)
+	c, _ = anna.do("GET", "/api/web/me", nil)
 	expect(t, "gesperrt: Sitzung", c, 401)
-	c, _ = annaPhone.do("/api/device/locations", []location{})
+	c, _ = annaPhone.do("/api/device/locations", []any{})
 	expect(t, "gesperrt: Handy", c, 401)
 	if loc := newBrowser(t, ts).login("anna", "anna-pass-123"); loc != "/login?err=1" {
 		t.Errorf("gesperrt: Login möglich (%q)", loc)
 	}
 	c, _ = admin.do("POST", "/api/web/admin/users/"+id+"/enable", nil)
 	expect(t, "entsperren", c, 204)
-	c, _ = annaPhone.do("/api/device/locations", []location{})
+	c, _ = annaPhone.do("/api/device/locations", []any{})
 	expect(t, "entsperrt: Handy", c, 200)
 
 	// Passwort zurücksetzen per Link
@@ -452,7 +414,7 @@ func TestDisableDeleteAndReset(t *testing.T) {
 	expect(t, "Admin entfernt fremdes Gerät über /me", c, 404)
 	c, _ = other.do("DELETE", fmt.Sprintf("/api/web/me/devices/%d", devs[0].ID), nil)
 	expect(t, "eigenes Gerät entfernen", c, 204)
-	c, _ = annaPhone.do("/api/device/locations", []location{})
+	c, _ = annaPhone.do("/api/device/locations", []any{})
 	expect(t, "entferntes Gerät", c, 401)
 
 	// Löschen entfernt Konto und Daten
@@ -517,5 +479,37 @@ func TestAssetVersioning(t *testing.T) {
 	res, err := http.Get(ts.URL + "/static/app.js?v=123")
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("versioniertes Skript: %v %d", err, res.StatusCode)
+	}
+}
+
+// Ältere Apps melden noch Positionen: Der Server verwirft sie und schickt keine Befehle.
+func TestLegacyLocationReportsDiscarded(t *testing.T) {
+	_, ts := newTestServer(t)
+	admin := newBrowser(t, ts)
+	admin.login("admin", adminPW)
+	inviteUser(t, ts, admin, "anna", "anna-pass-123")
+	p, _ := deviceLogin(t, ts, "anna", "anna-pass-123")
+	c, body := p.do("/api/device/locations", []map[string]any{{"ts": nowMs(), "lat": 47.07, "lon": 15.44}})
+	expect(t, "alte Positionsmeldung", c, 200)
+	if strings.TrimSpace(body) != `{"commands":[]}` {
+		t.Errorf("Antwort: %s", body)
+	}
+	for _, path := range []string{"/api/web/status", "/api/web/locations"} {
+		c, _ = admin.do("GET", path, nil)
+		if c == 200 {
+			t.Errorf("%s gibt es noch", path)
+		}
+	}
+	c, _ = (&phone{t: t, base: ts.URL, token: "falsch-falsch-falsch"}).do("/api/device/locations", []any{})
+	expect(t, "ohne gültiges Token", c, 401)
+}
+
+func TestDisplayVersion(t *testing.T) {
+	for in, want := range map[string]string{
+		"v0.6.0": "v0.6.0", "v0.6.0-3-gabc1234": "v0.6.0+3 (abc1234)", "dev": "dev", "abc1234": "abc1234",
+	} {
+		if got := displayVersion(in); got != want {
+			t.Errorf("displayVersion(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

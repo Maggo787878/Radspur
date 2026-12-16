@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -11,13 +12,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
 	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -37,7 +38,6 @@ type config struct {
 	PublicURL     string // optional: Basis für Einladungslinks, z. B. https://radspur.example.at
 	BrouterURL    string // Routenberechnung (BRouter-Container)
 	GeocoderURL   string // Ortssuche (Nominatim-kompatibel)
-	RetentionDays int
 	// SecureCookie: "auto" (Secure-Flag nur bei HTTPS), "true" oder "false".
 	SecureCookie string
 }
@@ -67,7 +67,6 @@ func loadConfig() config {
 		GeocoderURL:   strings.TrimRight(env("GEOCODER_URL", "https://nominatim.openstreetmap.org"), "/"),
 		SecureCookie:  strings.ToLower(env("SECURE_COOKIE", "auto")),
 	}
-	c.RetentionDays, _ = strconv.Atoi(env("LOCATION_RETENTION_DAYS", "30"))
 	if c.DeviceToken != "" && len(c.DeviceToken) < 16 {
 		log.Fatal("DEVICE_TOKEN muss mindestens 16 Zeichen haben (oder leer bleiben)")
 	}
@@ -101,7 +100,7 @@ func main() {
 
 	srv := &http.Server{Addr: cfg.Listen, Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
-		log.Printf("Radspur-Server lauscht auf %s", cfg.Listen)
+		log.Printf("Radspur-Server %s lauscht auf %s", displayVersion(version), cfg.Listen)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
 		}
@@ -160,7 +159,6 @@ func (s *server) routes() http.Handler {
 	// App (Geräte-Token)
 	mux.HandleFunc("POST /api/device/login", s.deviceLogin)
 	mux.Handle("POST /api/device/locations", s.device(s.postLocations))
-	mux.Handle("POST /api/device/commands/{id}/ack", s.device(s.ackCommand))
 	mux.Handle("POST /api/device/tours", s.device(s.postTour))
 	mux.Handle("GET /api/device/sync", s.device(s.deviceSync))
 	mux.Handle("GET /api/device/tours/{clientId}/points", s.device(s.devicePoints))
@@ -187,9 +185,6 @@ func (s *server) routes() http.Handler {
 	mux.Handle("PUT /api/web/me/settings", s.web(s.putSettings))
 	mux.Handle("GET /api/web/me/devices", s.web(s.listDevices))
 	mux.Handle("DELETE /api/web/me/devices/{id}", s.web(s.deleteDevice))
-	mux.Handle("GET /api/web/status", s.web(s.status))
-	mux.Handle("GET /api/web/locations", s.web(s.listLocations))
-	mux.Handle("POST /api/web/commands", s.web(s.createCommand))
 	mux.Handle("GET /api/web/tours", s.web(s.listTours))
 	mux.Handle("GET /api/web/tours/{id}", s.web(s.getTour))
 	mux.Handle("DELETE /api/web/tours/{id}", s.web(s.deleteTour))
@@ -227,6 +222,21 @@ func (s *server) routes() http.Handler {
 	return securityHeaders(mux)
 }
 
+// version wird beim Bauen gesetzt (-ldflags "-X main.version=…"),
+// im Image aus dem Git-Tag, z. B. „v0.6.0“ oder „v0.6.0-3-gabc1234“.
+var version = "dev"
+
+// displayVersion macht aus „v0.6.0-3-gabc1234“ (git describe) die lesbare
+// Form „v0.6.0+3 (abc1234)“; Tags und andere Werte bleiben unverändert.
+func displayVersion(v string) string {
+	if m := describeRe.FindStringSubmatch(v); m != nil {
+		return m[1] + "+" + m[2] + " (" + m[3] + ")"
+	}
+	return v
+}
+
+var describeRe = regexp.MustCompile(`^(v?\d+\.\d+\.\d+)-(\d+)-g([0-9a-f]+)$`)
+
 // assetRef findet Verweise auf eigene Skripte/Stylesheets in den HTML-Seiten.
 var assetRef = regexp.MustCompile(`(/static/[^"?]+\.(?:js|css))"`)
 
@@ -244,13 +254,14 @@ func htmlPages(static fs.FS) func(name string) http.HandlerFunc {
 		}
 		return nil
 	})
-	version := hex.EncodeToString(h.Sum(nil))[:12]
+	assetVer := hex.EncodeToString(h.Sum(nil))[:12]
 	return func(name string) http.HandlerFunc {
 		raw, err := fs.ReadFile(static, name)
 		if err != nil {
 			panic(err)
 		}
-		body := assetRef.ReplaceAll(raw, []byte(`$1?v=`+version+`"`))
+		body := assetRef.ReplaceAll(raw, []byte(`$1?v=`+assetVer+`"`))
+		body = bytes.ReplaceAll(body, []byte("%%VERSION%%"), []byte(html.EscapeString(displayVersion(version))))
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-cache")
@@ -357,12 +368,6 @@ func (s *server) cleanupLoop(ctx context.Context) {
 
 func (s *server) cleanup() {
 	now := nowMs()
-	if s.cfg.RetentionDays > 0 {
-		if _, err := s.db.Exec(`DELETE FROM locations WHERE ts < ?`, now-int64(s.cfg.RetentionDays)*24*3600_000); err != nil {
-			log.Print("cleanup: ", err)
-		}
-	}
-	_, _ = s.db.Exec(`DELETE FROM commands WHERE created < ?`, now-7*24*3600_000)
 	_, _ = s.db.Exec(`DELETE FROM sessions WHERE expires < ?`, now)
 	_, _ = s.db.Exec(`DELETE FROM invites WHERE expires < ?`, now-30*24*3600_000)
 	_, _ = s.db.Exec(`DELETE FROM deleted_tours WHERE deleted_at < ?`, now-365*24*3600_000) // App gleicht nach 300 Tagen voll ab

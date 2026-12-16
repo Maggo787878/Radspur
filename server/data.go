@@ -5,201 +5,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
 
 // Alle Abfragen hier sind auf den angemeldeten Benutzer (currentUser) beschränkt.
 
-// ---------- Positionen & Befehle ----------
+// ---------- Alte „Handy finden“-Schnittstelle ----------
 
-type location struct {
-	TS       int64    `json:"ts"`
-	Lat      float64  `json:"lat"`
-	Lon      float64  `json:"lon"`
-	Acc      *float64 `json:"acc,omitempty"`
-	Alt      *float64 `json:"alt,omitempty"`
-	Speed    *float64 `json:"speed,omitempty"`
-	Battery  *int     `json:"battery,omitempty"`
-	Charging *bool    `json:"charging,omitempty"`
-	Source   string   `json:"source,omitempty"`
-}
-
-type command struct {
-	ID        int64  `json:"id"`
-	Type      string `json:"type"`
-	Created   int64  `json:"created"`
-	Delivered *int64 `json:"delivered,omitempty"`
-	Acked     *int64 `json:"acked,omitempty"`
-}
-
-// postLocations speichert Positionen und antwortet mit offenen Befehlen,
-// damit das Handy pro Check-in nur eine Anfrage braucht.
+// postLocations nimmt Positionsmeldungen älterer App-Versionen (bis 0.5.x)
+// entgegen, verwirft sie und meldet „keine Befehle“, damit diese Apps nicht
+// ständig Fehler anzeigen. Die Funktion „Handy finden“ gibt es nicht mehr.
 func (s *server) postLocations(w http.ResponseWriter, r *http.Request) {
-	uid := currentUser(r).ID
-	var locs []location
-	if err := json.NewDecoder(r.Body).Decode(&locs); err != nil {
-		httpErr(w, err, http.StatusBadRequest)
-		return
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	defer tx.Rollback()
-	for _, l := range locs {
-		if l.Lat < -90 || l.Lat > 90 || l.Lon < -180 || l.Lon > 180 || l.TS <= 0 {
-			continue
-		}
-		if _, err := tx.Exec(`INSERT INTO locations(user_id,ts,lat,lon,acc,alt,speed,battery,charging,source) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			uid, l.TS, l.Lat, l.Lon, l.Acc, l.Alt, l.Speed, l.Battery, l.Charging, l.Source); err != nil {
-			httpErr(w, err, 500)
-			return
-		}
-	}
-	cmds, err := pendingCommands(tx, uid)
-	if err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	if _, err := tx.Exec(`UPDATE commands SET delivered=? WHERE user_id=? AND acked IS NULL AND delivered IS NULL`, nowMs(), uid); err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	if err := tx.Commit(); err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	writeJSON(w, map[string]any{"commands": cmds})
-}
-
-func pendingCommands(q interface {
-	Query(string, ...any) (*sql.Rows, error)
-}, uid int64) ([]command, error) {
-	// Befehle älter als eine Stunde sind hinfällig.
-	rows, err := q.Query(`SELECT id,type,created,delivered,acked FROM commands
-		WHERE user_id=? AND acked IS NULL AND created > ? ORDER BY id`, uid, nowMs()-3600_000)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []command{}
-	for rows.Next() {
-		var c command
-		if err := rows.Scan(&c.ID, &c.Type, &c.Created, &c.Delivered, &c.Acked); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
-}
-
-func (s *server) ackCommand(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if _, err := s.db.Exec(`UPDATE commands SET acked=? WHERE id=? AND user_id=? AND acked IS NULL`,
-		nowMs(), id, currentUser(r).ID); err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-var allowedCommands = map[string]bool{"ring": true, "stop_ring": true, "locate": true}
-
-func (s *server) createCommand(w http.ResponseWriter, r *http.Request) {
-	uid := currentUser(r).ID
-	var in struct {
-		Type string `json:"type"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || !allowedCommands[in.Type] {
-		httpErr(w, errors.New("ungültiger Befehl"), http.StatusBadRequest)
-		return
-	}
-	if in.Type == "stop_ring" {
-		// Ein noch nicht zugestelltes Klingeln wird einfach storniert.
-		_, _ = s.db.Exec(`UPDATE commands SET acked=? WHERE user_id=? AND type='ring' AND delivered IS NULL AND acked IS NULL`, nowMs(), uid)
-	}
-	res, err := s.db.Exec(`INSERT INTO commands(user_id,type,created) VALUES(?,?,?)`, uid, in.Type, nowMs())
-	if err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	id, _ := res.LastInsertId()
-	writeJSON(w, map[string]any{"id": id})
-}
-
-func (s *server) status(w http.ResponseWriter, r *http.Request) {
-	uid := currentUser(r).ID
-	out := map[string]any{"last": nil}
-	var l location
-	var acc, alt, speed sql.NullFloat64
-	var bat sql.NullInt64
-	var chg sql.NullBool
-	var src sql.NullString
-	err := s.db.QueryRow(`SELECT ts,lat,lon,acc,alt,speed,battery,charging,source FROM locations
-		WHERE user_id=? ORDER BY ts DESC LIMIT 1`, uid).
-		Scan(&l.TS, &l.Lat, &l.Lon, &acc, &alt, &speed, &bat, &chg, &src)
-	if err == nil {
-		if acc.Valid {
-			l.Acc = &acc.Float64
-		}
-		if alt.Valid {
-			l.Alt = &alt.Float64
-		}
-		if speed.Valid {
-			l.Speed = &speed.Float64
-		}
-		if bat.Valid {
-			b := int(bat.Int64)
-			l.Battery = &b
-		}
-		if chg.Valid {
-			l.Charging = &chg.Bool
-		}
-		l.Source = src.String
-		out["last"] = l
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		httpErr(w, err, 500)
-		return
-	}
-	cmds, err := pendingCommands(s.db, uid)
-	if err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	out["pending"] = cmds
-	writeJSON(w, out)
-}
-
-func (s *server) listLocations(w http.ResponseWriter, r *http.Request) {
-	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
-	if since == 0 {
-		since = nowMs() - 24*3600_000
-	}
-	rows, err := s.db.Query(`SELECT ts,lat,lon,acc FROM locations WHERE user_id=? AND ts >= ? ORDER BY ts LIMIT 5000`,
-		currentUser(r).ID, since)
-	if err != nil {
-		httpErr(w, err, 500)
-		return
-	}
-	defer rows.Close()
-	out := []location{}
-	for rows.Next() {
-		var l location
-		var acc sql.NullFloat64
-		if err := rows.Scan(&l.TS, &l.Lat, &l.Lon, &acc); err != nil {
-			httpErr(w, err, 500)
-			return
-		}
-		if acc.Valid {
-			l.Acc = &acc.Float64
-		}
-		out = append(out, l)
-	}
-	writeJSON(w, out)
+	_, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 1<<20))
+	writeJSON(w, map[string]any{"commands": []any{}})
 }
 
 // ---------- Touren ----------

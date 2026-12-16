@@ -56,24 +56,6 @@ CREATE TABLE IF NOT EXISTS routes (
   created INTEGER NOT NULL, updated INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_routes_user ON routes(user_id, updated);
-CREATE TABLE IF NOT EXISTS locations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER,
-  ts INTEGER NOT NULL,
-  lat REAL NOT NULL, lon REAL NOT NULL,
-  acc REAL, alt REAL, speed REAL,
-  battery INTEGER, charging INTEGER,
-  source TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_locations_ts ON locations(ts);
-CREATE TABLE IF NOT EXISTS commands (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER,
-  type TEXT NOT NULL,
-  created INTEGER NOT NULL,
-  delivered INTEGER,
-  acked INTEGER
-);
 CREATE TABLE IF NOT EXISTS tours (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
@@ -118,8 +100,6 @@ func migrate(db *sql.DB) error {
 		{"tours", "user_id", `ALTER TABLE tours ADD COLUMN user_id INTEGER`},
 		{"tours", "source", `ALTER TABLE tours ADD COLUMN source TEXT NOT NULL DEFAULT 'app'`},
 		{"tours", "edited", `ALTER TABLE tours ADD COLUMN edited INTEGER NOT NULL DEFAULT 0`},
-		{"locations", "user_id", `ALTER TABLE locations ADD COLUMN user_id INTEGER`},
-		{"commands", "user_id", `ALTER TABLE commands ADD COLUMN user_id INTEGER`},
 		{"users", "settings", `ALTER TABLE users ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'`},
 		{"routes", "turns", `ALTER TABLE routes ADD COLUMN turns TEXT NOT NULL DEFAULT ''`}, // '' = noch nicht berechnet
 	}
@@ -136,8 +116,9 @@ func migrate(db *sql.DB) error {
 		}
 	}
 	for _, ddl := range []string{
-		`CREATE INDEX IF NOT EXISTS idx_locations_user_ts ON locations(user_id, ts)`,
-		`CREATE INDEX IF NOT EXISTS idx_commands_user ON commands(user_id)`,
+		// „Handy finden“ wurde entfernt: gespeicherte Positionen und Befehle löschen.
+		`DROP TABLE IF EXISTS locations`,
+		`DROP TABLE IF EXISTS commands`,
 		`CREATE INDEX IF NOT EXISTS idx_tours_user ON tours(user_id, start_ts)`,
 	} {
 		if _, err := db.Exec(ddl); err != nil {
@@ -175,7 +156,7 @@ func bootstrap(db *sql.DB, cfg config) error {
 	if err != nil {
 		return err
 	}
-	for _, t := range []string{"locations", "commands", "tours"} {
+	for _, t := range []string{"tours"} {
 		res, err := db.Exec(`UPDATE `+t+` SET user_id=? WHERE user_id IS NULL`, admin)
 		if err != nil {
 			return err
